@@ -1,0 +1,203 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/cognita/cognita/internal/chunk"
+	"github.com/cognita/cognita/internal/ir"
+	"github.com/cognita/cognita/internal/ocr"
+	"github.com/cognita/cognita/internal/render"
+	"github.com/cognita/cognita/internal/storage"
+)
+
+// handleChunk splits a document into RAG chunks. The body is either an
+// uploaded file (multipart or raw, parsed first) or an already-parsed IR
+// document (Content-Type: application/json). Options come from the
+// "max_chars" and "overlap" parameters.
+func (s *Server) handleChunk(w http.ResponseWriter, r *http.Request) {
+	opts := chunkOptions(r)
+
+	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if ct == "application/json" {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, s.maxUpload))
+		if err != nil {
+			writeError(w, wrapBodyErr(err))
+			return
+		}
+		var doc ir.Document
+		if err := json.Unmarshal(body, &doc); err != nil {
+			writeError(w, badRequestf("invalid IR document JSON: %v", err))
+			return
+		}
+		writeChunks(w, &doc, opts)
+		return
+	}
+
+	start := time.Now()
+	data, filename, _, err := s.readDocument(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	langs, err := requestLanguages(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	doc, err := s.manager.Process(ocr.WithLanguages(r.Context(), langs), data)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.recordParse(r, doc, filename, langs, len(data), start)
+	writeChunks(w, doc, opts)
+}
+
+// handleStoreDocument parses an upload and stores the IR for later
+// retrieval, export and chunking.
+func (s *Server) handleStoreDocument(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	data, filename, _, err := s.readDocument(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	langs, err := requestLanguages(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	doc, err := s.manager.Process(ocr.WithLanguages(r.Context(), langs), data)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.recordParse(r, doc, filename, langs, len(data), start)
+	sum, err := s.store.Put(doc, filename)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, sum)
+}
+
+func (s *Server) handleListDocuments(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"documents": s.store.List()})
+}
+
+func (s *Server) handleGetDocument(w http.ResponseWriter, r *http.Request) {
+	doc, ok := s.storedDoc(w, r)
+	if !ok {
+		return
+	}
+	if r.URL.Query().Get("image_data") == "omit" {
+		doc = doc.StripImageData() // copy - the stored document is untouched
+	}
+	writeJSON(w, http.StatusOK, doc)
+}
+
+func (s *Server) handleDeleteDocument(w http.ResponseWriter, r *http.Request) {
+	s.store.Delete(r.PathValue("id"))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleExportDocument re-renders a stored document: GET
+// /v1/documents/{id}/export?format=markdown|text|html|json.
+func (s *Server) handleExportDocument(w http.ResponseWriter, r *http.Request) {
+	doc, ok := s.storedDoc(w, r)
+	if !ok {
+		return
+	}
+	format := r.URL.Query().Get("format")
+	exp, okf := s.exporters[format]
+	if !okf {
+		writeError(w, badRequestf("unknown export format %q (available: json, markdown, text, html)", format))
+		return
+	}
+	w.Header().Set("Content-Type", exp.ContentType())
+	if err := exp.Export(doc, w); err != nil {
+		s.log.Error("export failed", "format", format, "error", err)
+	}
+}
+
+// handleChunkDocument chunks a stored document: GET
+// /v1/documents/{id}/chunks?max_chars=&overlap=.
+func (s *Server) handleChunkDocument(w http.ResponseWriter, r *http.Request) {
+	doc, ok := s.storedDoc(w, r)
+	if !ok {
+		return
+	}
+	writeChunks(w, doc, chunkOptions(r))
+}
+
+// handlePageImage serves one page of a stored document as an image:
+// GET /v1/documents/{id}/pages/{page}/image?scale=2. Scans return the
+// original raster; born-digital pages are rendered on demand.
+func (s *Server) handlePageImage(w http.ResponseWriter, r *http.Request) {
+	doc, ok := s.storedDoc(w, r)
+	if !ok {
+		return
+	}
+	pageNum, err := strconv.Atoi(r.PathValue("page"))
+	if err != nil || pageNum < 1 || pageNum > len(doc.Pages) {
+		writeError(w, &apiError{status: http.StatusNotFound,
+			message: fmt.Sprintf("page %q not found (document has %d pages)", r.PathValue("page"), len(doc.Pages))})
+		return
+	}
+	opts := render.Options{}
+	if v, err := strconv.ParseFloat(r.URL.Query().Get("scale"), 64); err == nil {
+		opts.Scale = v
+	}
+	data, mime, err := render.Page(doc.Pages[pageNum-1], opts).Encode()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	_, _ = w.Write(data)
+}
+
+// storedDoc fetches the {id} path document, writing the error response on
+// failure.
+func (s *Server) storedDoc(w http.ResponseWriter, r *http.Request) (*ir.Document, bool) {
+	doc, err := s.store.Get(r.PathValue("id"))
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			writeError(w, &apiError{status: http.StatusNotFound, message: "document not found"})
+		} else {
+			writeError(w, err)
+		}
+		return nil, false
+	}
+	return doc, true
+}
+
+func chunkOptions(r *http.Request) chunk.Options {
+	opts := chunk.Options{}
+	if v, err := strconv.Atoi(r.URL.Query().Get("max_chars")); err == nil {
+		opts.MaxChars = v
+	}
+	if v, err := strconv.Atoi(r.URL.Query().Get("overlap")); err == nil {
+		opts.Overlap = v
+	}
+	return opts
+}
+
+func writeChunks(w http.ResponseWriter, doc *ir.Document, opts chunk.Options) {
+	chunks := chunk.Split(doc, opts)
+	if chunks == nil {
+		chunks = []chunk.Chunk{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"document_id": doc.ID,
+		"count":       len(chunks),
+		"chunks":      chunks,
+	})
+}

@@ -1,0 +1,128 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// keyCtxKey carries the authenticated API key down to handlers so parse
+// events can be attributed to it.
+type keyCtxKey struct{}
+
+func apiKeyFromContext(ctx context.Context) string {
+	k, _ := ctx.Value(keyCtxKey{}).(string)
+	return k
+}
+
+// statusRecorder captures the response status for logging.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+// withLogging logs one line per request: method, path, status, duration.
+func (s *Server) withLogging(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		s.log.Info("request",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", rec.status,
+			"duration", time.Since(start).Round(time.Microsecond).String(),
+		)
+	})
+}
+
+// withCORS allows browser pages served from other origins (including the
+// test console opened from disk) to call the API.
+func (s *Server) withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key, api-key, Authorization")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// authExempt lists the paths reachable without an API key: the health
+// check, the browser test console served at the root, and its logo (the
+// browser fetches the favicon without custom headers).
+func authExempt(r *http.Request) bool {
+	return r.Method == http.MethodGet &&
+		(r.URL.Path == "/health" || r.URL.Path == "/" || r.URL.Path == "/logo.png" ||
+			r.URL.Path == "/v1/ocr/languages")
+}
+
+// withAuth enforces API-key authentication on every route except the
+// exempt paths. It is a no-op when no validator is configured, so
+// deployments without an auth backend (and the test suite) stay open.
+func (s *Server) withAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.auth == nil || authExempt(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		key := apiKeyFromRequest(r)
+		if key == "" {
+			writeError(w, &apiError{status: http.StatusUnauthorized, message: "missing API key"})
+			return
+		}
+		ok, err := s.auth.Valid(r.Context(), key)
+		if err != nil {
+			s.log.Error("api key validation failed", "error", err)
+			writeError(w, &apiError{status: http.StatusServiceUnavailable, message: "authentication backend unavailable"})
+			return
+		}
+		if !ok {
+			writeError(w, &apiError{status: http.StatusUnauthorized, message: "invalid API key"})
+			return
+		}
+		ctx := context.WithValue(r.Context(), keyCtxKey{}, key)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// apiKeyFromRequest reads the key from the X-API-Key or api-key header, or a
+// Bearer Authorization header.
+func apiKeyFromRequest(r *http.Request) string {
+	if k := r.Header.Get("X-API-Key"); k != "" {
+		return k
+	}
+	if k := r.Header.Get("api-key"); k != "" {
+		return k
+	}
+	if a := r.Header.Get("Authorization"); a != "" {
+		if rest, ok := strings.CutPrefix(a, "Bearer "); ok {
+			return strings.TrimSpace(rest)
+		}
+	}
+	return ""
+}
+
+// withRecovery converts panics into 500s so one bad document cannot take
+// the server down.
+func (s *Server) withRecovery(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				s.log.Error("panic recovered", "path", r.URL.Path, "panic", rec)
+				writeJSON(w, http.StatusInternalServerError,
+					errorBody{Error: errorDetail{Code: http.StatusInternalServerError, Message: "internal error"}})
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}

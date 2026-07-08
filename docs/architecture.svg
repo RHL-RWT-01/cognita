@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 690" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#666666"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1160" height="690" fill="#ffffff"/>
+
+  <!-- clients -->
+  <rect x="400" y="30" width="360" height="54" rx="8" fill="#dae8fc" stroke="#6c8ebf"/>
+  <text x="580" y="52" text-anchor="middle" font-size="13" font-weight="bold" fill="#333">Clients</text>
+  <text x="580" y="70" text-anchor="middle" font-size="12" fill="#333">REST · SDKs · Browser Console</text>
+
+  <!-- api -->
+  <rect x="290" y="128" width="580" height="58" rx="8" fill="#d5e8d4" stroke="#82b366"/>
+  <text x="580" y="151" text-anchor="middle" font-size="13" font-weight="bold" fill="#333">HTTP API  (/v1 — versioned, thin handlers)</text>
+  <text x="580" y="170" text-anchor="middle" font-size="12" fill="#333">parse · export · chunk · documents · health — optional API-key auth (MongoDB)</text>
+
+  <!-- pipeline container -->
+  <rect x="40" y="230" width="840" height="310" rx="8" fill="none" stroke="#999999" stroke-dasharray="6,4"/>
+  <text x="56" y="252" font-size="12" fill="#666666">Document Manager — parse pipeline (every arrow is an interface)</text>
+
+  <!-- detector -->
+  <rect x="70" y="340" width="150" height="60" rx="8" fill="#fff2cc" stroke="#d6b656"/>
+  <text x="145" y="365" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">Format Detector</text>
+  <text x="145" y="382" text-anchor="middle" font-size="11" fill="#333">(content magic bytes)</text>
+
+  <!-- parsers -->
+  <rect x="270" y="262" width="160" height="48" rx="8" fill="#ffe6cc" stroke="#d79b00"/>
+  <text x="350" y="282" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">PDF Parser</text>
+  <text x="350" y="298" text-anchor="middle" font-size="11" fill="#333">(from first principles)</text>
+
+  <rect x="270" y="320" width="160" height="48" rx="8" fill="#ffe6cc" stroke="#d79b00"/>
+  <text x="350" y="340" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">DOCX · XLSX · PPTX</text>
+  <text x="350" y="356" text-anchor="middle" font-size="11" fill="#333">(OOXML)</text>
+
+  <rect x="270" y="378" width="160" height="48" rx="8" fill="#ffe6cc" stroke="#d79b00"/>
+  <text x="350" y="398" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">HTML · Email</text>
+  <text x="350" y="414" text-anchor="middle" font-size="11" fill="#333">(.html / .eml)</text>
+
+  <rect x="270" y="436" width="160" height="48" rx="8" fill="#ffe6cc" stroke="#d79b00"/>
+  <text x="350" y="456" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">Image Parser</text>
+  <text x="350" y="472" text-anchor="middle" font-size="11" fill="#333">(PNG / JPEG / GIF scans)</text>
+
+  <!-- primitives -->
+  <rect x="490" y="300" width="150" height="64" rx="8" fill="#fff2cc" stroke="#d6b656"/>
+  <text x="565" y="322" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">Primitives</text>
+  <text x="565" y="338" text-anchor="middle" font-size="11" fill="#333">positioned text · images</text>
+  <text x="565" y="353" text-anchor="middle" font-size="11" fill="#333">rules &amp; highlights</text>
+
+  <!-- ocr -->
+  <rect x="490" y="420" width="150" height="56" rx="8" fill="#fff2cc" stroke="#d6b656"/>
+  <text x="565" y="443" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">OCR Stage</text>
+  <text x="565" y="460" text-anchor="middle" font-size="11" fill="#333">builtin (pure Go) | tesseract</text>
+
+  <!-- layout -->
+  <rect x="700" y="262" width="160" height="88" rx="8" fill="#fff2cc" stroke="#d6b656"/>
+  <text x="780" y="284" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">Layout Engine</text>
+  <text x="780" y="302" text-anchor="middle" font-size="11" fill="#333">columns (XY-cut) · reading order</text>
+  <text x="780" y="318" text-anchor="middle" font-size="11" fill="#333">tables: gaps + ruled lines</text>
+  <text x="780" y="334" text-anchor="middle" font-size="11" fill="#333">headings · furniture · styling</text>
+
+  <!-- IR -->
+  <rect x="920" y="262" width="170" height="88" rx="8" fill="#e1d5e7" stroke="#9673a6" stroke-width="1.5"/>
+  <text x="1005" y="290" text-anchor="middle" font-size="14" font-weight="bold" fill="#333">Cognita IR</text>
+  <text x="1005" y="310" text-anchor="middle" font-size="11" fill="#333">Document → Pages</text>
+  <text x="1005" y="325" text-anchor="middle" font-size="11" fill="#333">→ Blocks → Spans</text>
+  <text x="1005" y="340" text-anchor="middle" font-size="11" fill="#333">normalized text · stable IDs</text>
+
+  <!-- consumers -->
+  <rect x="180" y="600" width="180" height="58" rx="8" fill="#d5e8d4" stroke="#82b366"/>
+  <text x="270" y="623" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">Exporters</text>
+  <text x="270" y="640" text-anchor="middle" font-size="11" fill="#333">JSON · Markdown · Text · HTML</text>
+
+  <rect x="380" y="600" width="180" height="58" rx="8" fill="#d5e8d4" stroke="#82b366"/>
+  <text x="470" y="623" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">RAG Chunker</text>
+  <text x="470" y="640" text-anchor="middle" font-size="11" fill="#333">heading paths · block grounding</text>
+
+  <rect x="580" y="600" width="180" height="58" rx="8" fill="#d5e8d4" stroke="#82b366"/>
+  <text x="670" y="623" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">Page Renderer</text>
+  <text x="670" y="640" text-anchor="middle" font-size="11" fill="#333">one real image per page</text>
+
+  <rect x="780" y="600" width="180" height="58" rx="8" fill="#d5e8d4" stroke="#82b366"/>
+  <text x="870" y="623" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">Document Store</text>
+  <text x="870" y="640" text-anchor="middle" font-size="11" fill="#333">parse once · retrieve · re-export</text>
+
+  <rect x="980" y="600" width="160" height="58" rx="8" fill="none" stroke="#999999" stroke-dasharray="6,4"/>
+  <text x="1060" y="623" text-anchor="middle" font-size="12" fill="#666666">AI Enrichment</text>
+  <text x="1060" y="640" text-anchor="middle" font-size="11" fill="#666666">(future, optional)</text>
+
+  <!-- edges -->
+  <g stroke="#666666" fill="none" marker-end="url(#arr)">
+    <path d="M580,84 L580,128"/>
+    <path d="M340,186 L340,254 L145,254 L145,340"/>
+    <path d="M220,350 L245,350 L245,286 L270,286"/>
+    <path d="M220,362 L245,362 L245,344 L270,344"/>
+    <path d="M220,374 L245,374 L245,402 L270,402"/>
+    <path d="M220,386 L245,386 L245,460 L270,460"/>
+    <path d="M430,286 L460,286 L460,316 L490,316"/>
+    <path d="M430,460 L455,460 L455,448 L490,448"/>
+    <path d="M565,364 L565,420"/>
+    <path d="M640,448 L770,448 L770,350"/>
+    <path d="M640,332 L700,332"/>
+    <path d="M860,306 L920,306"/>
+    <path d="M430,402 L462,402 L462,222 L1005,222 L1005,262"/>
+    <path d="M950,350 L950,548 L270,548 L270,600"/>
+    <path d="M975,350 L975,563 L470,563 L470,600"/>
+    <path d="M1000,350 L1000,578 L670,578 L670,600"/>
+    <path d="M1025,350 L1025,588 L870,588 L870,600"/>
+    <path d="M1060,350 L1060,600" stroke-dasharray="6,4"/>
+  </g>
+  <!-- merge line (no arrowhead): OOXML parsers join the structured trunk -->
+  <path d="M430,344 L462,344" stroke="#666666" fill="none"/>
+
+  <!-- edge labels -->
+  <text x="600" y="396" font-size="10" fill="#666666">scanned pages</text>
+  <text x="648" y="442" font-size="10" fill="#666666">words as text fragments</text>
+  <text x="733" y="214" text-anchor="middle" font-size="10" fill="#666666">already structured — skips layout analysis</text>
+</svg>

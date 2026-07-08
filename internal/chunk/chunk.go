@@ -1,0 +1,270 @@
+// Package chunk splits IR documents into retrieval-ready chunks for RAG
+// systems. Unlike naive fixed-window chunking, it is structure-aware: it
+// never splits inside a block except for oversized paragraphs (split at
+// sentence boundaries), keeps tables and list items intact, carries the
+// heading path as a breadcrumb, and records the source pages and block IDs
+// so answers can be grounded back to the document. It consumes only the IR
+// and therefore works identically for every source format.
+package chunk
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/cognita/cognita/internal/ir"
+)
+
+// Options tunes the splitter.
+type Options struct {
+	// MaxChars is the target maximum chunk size in characters (default 2000,
+	// roughly 500 tokens).
+	MaxChars int
+	// Overlap prepends up to this many characters of trailing sentences
+	// from the previous chunk (default 0).
+	Overlap int
+}
+
+func (o Options) withDefaults() Options {
+	if o.MaxChars <= 0 {
+		o.MaxChars = 2000
+	}
+	if o.MaxChars < 200 {
+		o.MaxChars = 200
+	}
+	if o.Overlap < 0 {
+		o.Overlap = 0
+	}
+	if o.Overlap > o.MaxChars/2 {
+		o.Overlap = o.MaxChars / 2
+	}
+	return o
+}
+
+// Chunk is one retrieval unit.
+type Chunk struct {
+	// ID is deterministic: "c0", "c1", ... in document order.
+	ID string `json:"id"`
+	// Text is the chunk content, with the heading breadcrumb prepended as
+	// context when present.
+	Text string `json:"text"`
+	// HeadingPath is the stack of headings in force where the chunk starts,
+	// outermost first.
+	HeadingPath []string `json:"heading_path,omitempty"`
+	// Pages lists the 1-based pages the chunk spans.
+	Pages []int `json:"pages,omitempty"`
+	// BlockIDs are the IR block IDs the chunk was built from.
+	BlockIDs []string `json:"block_ids,omitempty"`
+	// Chars is len(Text) for quick budgeting by callers.
+	Chars int `json:"chars"`
+}
+
+// Split chunks a document. Page furniture (headers, footers, page numbers)
+// is excluded; headings both segment chunks and become breadcrumbs.
+func Split(doc *ir.Document, opts Options) []Chunk {
+	opts = opts.withDefaults()
+	s := &splitter{opts: opts}
+	for _, page := range doc.Pages {
+		for _, b := range page.Blocks {
+			s.block(b, page.Number)
+		}
+	}
+	s.flush()
+	return s.chunks
+}
+
+type pendingBlock struct {
+	text string
+	id   string
+	page int
+}
+
+type splitter struct {
+	opts     Options
+	chunks   []Chunk
+	pending  []pendingBlock
+	pendingN int      // total chars pending
+	headings []string // heading text by level index
+	carry    string   // overlap text carried into the next chunk
+}
+
+// block routes one block (recursively for containers) into the splitter.
+func (s *splitter) block(b *ir.Block, page int) {
+	switch b.Type {
+	case ir.Header, ir.Footer, ir.PageNumber:
+		return
+	case ir.Heading:
+		// A heading closes the current chunk and updates the breadcrumb.
+		s.flush()
+		s.setHeading(b.Level, b.Text)
+		return
+	case ir.List:
+		for _, item := range b.Children {
+			s.block(item, page)
+		}
+		return
+	case ir.ListItem:
+		s.add("- "+strings.ReplaceAll(b.Text, "\n", " "), b, page)
+		for _, c := range b.Children {
+			s.block(c, page)
+		}
+		return
+	case ir.Table:
+		s.add(tableText(b), b, page)
+		return
+	case ir.Image:
+		return // no retrievable text
+	default:
+		text := strings.TrimSpace(b.Text)
+		if text == "" {
+			return
+		}
+		if len(text) > s.opts.MaxChars {
+			for _, part := range splitSentences(text, s.opts.MaxChars) {
+				s.add(part, b, page)
+			}
+			return
+		}
+		s.add(text, b, page)
+	}
+}
+
+// add appends one text unit, flushing first when it would overflow.
+func (s *splitter) add(text string, b *ir.Block, page int) {
+	if text == "" {
+		return
+	}
+	if s.pendingN > 0 && s.pendingN+len(text) > s.opts.MaxChars {
+		s.flush()
+	}
+	s.pending = append(s.pending, pendingBlock{text: text, id: b.ID, page: page})
+	s.pendingN += len(text)
+}
+
+// flush emits the pending blocks as one chunk.
+func (s *splitter) flush() {
+	if len(s.pending) == 0 {
+		return
+	}
+	var sb strings.Builder
+	path := s.headingPath()
+	if len(path) > 0 {
+		sb.WriteString(strings.Join(path, " > "))
+		sb.WriteString("\n\n")
+	}
+	if s.carry != "" {
+		sb.WriteString(s.carry)
+		sb.WriteString(" ")
+	}
+	var ids []string
+	var pages []int
+	for i, p := range s.pending {
+		if i > 0 {
+			sb.WriteString("\n\n")
+		}
+		sb.WriteString(p.text)
+		ids = append(ids, p.id)
+		if len(pages) == 0 || pages[len(pages)-1] != p.page {
+			pages = append(pages, p.page)
+		}
+	}
+	text := sb.String()
+	s.chunks = append(s.chunks, Chunk{
+		ID:          fmt.Sprintf("c%d", len(s.chunks)),
+		Text:        text,
+		HeadingPath: path,
+		Pages:       pages,
+		BlockIDs:    ids,
+		Chars:       len(text),
+	})
+	if s.opts.Overlap > 0 {
+		s.carry = tailSentences(s.pending[len(s.pending)-1].text, s.opts.Overlap)
+	}
+	s.pending = nil
+	s.pendingN = 0
+}
+
+func (s *splitter) setHeading(level int, text string) {
+	if level < 1 {
+		level = 1
+	}
+	if level > len(s.headings)+1 {
+		level = len(s.headings) + 1
+	}
+	s.headings = append(s.headings[:level-1], text)
+}
+
+func (s *splitter) headingPath() []string {
+	if len(s.headings) == 0 {
+		return nil
+	}
+	out := make([]string, len(s.headings))
+	copy(out, s.headings)
+	return out
+}
+
+// tableText flattens a table into tab-separated rows.
+func tableText(b *ir.Block) string {
+	if b.TableData == nil {
+		return ""
+	}
+	var rows []string
+	for _, row := range b.TableData.Rows {
+		cells := make([]string, len(row.Cells))
+		for i, c := range row.Cells {
+			cells[i] = strings.ReplaceAll(c.CellText(), "\n", " ")
+		}
+		rows = append(rows, strings.Join(cells, "\t"))
+	}
+	return strings.Join(rows, "\n")
+}
+
+// splitSentences breaks text into pieces of at most maxChars, preferring
+// sentence boundaries and falling back to word boundaries.
+func splitSentences(text string, maxChars int) []string {
+	var out []string
+	for len(text) > maxChars {
+		cut := lastBoundary(text[:maxChars])
+		if cut <= 0 {
+			cut = maxChars
+		}
+		out = append(out, strings.TrimSpace(text[:cut]))
+		text = strings.TrimSpace(text[cut:])
+	}
+	if text != "" {
+		out = append(out, text)
+	}
+	return out
+}
+
+// lastBoundary finds the last sentence end (". ", "? ", "! ") in s, or the
+// last space when no sentence end exists.
+func lastBoundary(s string) int {
+	best := -1
+	for _, sep := range []string{". ", "? ", "! ", ".\n", "?\n", "!\n"} {
+		if i := strings.LastIndex(s, sep); i > best {
+			best = i + len(sep)
+		}
+	}
+	if best > 0 {
+		return best
+	}
+	return strings.LastIndexByte(s, ' ')
+}
+
+// tailSentences returns up to maxChars of complete trailing sentences.
+func tailSentences(text string, maxChars int) string {
+	if len(text) <= maxChars {
+		return text
+	}
+	tail := text[len(text)-maxChars:]
+	// Start at the first sentence boundary inside the tail.
+	for _, sep := range []string{". ", "? ", "! "} {
+		if i := strings.Index(tail, sep); i >= 0 {
+			return strings.TrimSpace(tail[i+len(sep):])
+		}
+	}
+	if i := strings.IndexByte(tail, ' '); i >= 0 {
+		return strings.TrimSpace(tail[i+1:])
+	}
+	return strings.TrimSpace(tail)
+}

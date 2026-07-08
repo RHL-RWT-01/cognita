@@ -1,0 +1,114 @@
+// Package api implements the REST layer of Cognita.
+//
+// Handlers are deliberately thin: they decode the request, call the
+// document manager and exporters, and encode the response. All business
+// logic lives in internal/document and below. The API is versioned under
+// /v1 from day one.
+package api
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/cognita/cognita/internal/apikey"
+	"github.com/cognita/cognita/internal/document"
+	"github.com/cognita/cognita/internal/exporter"
+	htmlexp "github.com/cognita/cognita/internal/exporter/html"
+	jsonexp "github.com/cognita/cognita/internal/exporter/json"
+	"github.com/cognita/cognita/internal/exporter/markdown"
+	"github.com/cognita/cognita/internal/exporter/text"
+	"github.com/cognita/cognita/internal/storage"
+	"github.com/cognita/cognita/internal/storage/memory"
+)
+
+// Server wires the document manager, exporters and the document store to
+// HTTP routes.
+type Server struct {
+	manager      *document.Manager
+	exporters    map[string]exporter.Exporter
+	store        storage.Store
+	auth         apikey.Validator
+	recorder     apikey.EventRecorder
+	ocrLanguages string
+	ocrAvailable []string
+	maxUpload    int64
+	version      string
+	log          *slog.Logger
+}
+
+// Options configures a Server.
+type Options struct {
+	// MaxUploadBytes caps request payload size (0 means 64 MiB).
+	MaxUploadBytes int64
+	// Version is reported by GET /version.
+	Version string
+	Logger  *slog.Logger
+	// Store backs the /v1/documents endpoints (default: bounded in-memory).
+	Store storage.Store
+	// KeyValidator enables API-key authentication when non-nil. Every route
+	// except GET /health and GET / then requires a valid key.
+	KeyValidator apikey.Validator
+	// ParseRecorder, when non-nil, records per-key parse metadata for each
+	// parse/store request. Recording is best-effort and never fails a request.
+	ParseRecorder apikey.EventRecorder
+	// OCRLanguages is the server's default OCR language set, recorded on parse
+	// events when a request does not override it.
+	OCRLanguages string
+	// AvailableLanguages lists the OCR language codes installed on the server,
+	// surfaced at GET /v1/ocr/languages so clients can offer them.
+	AvailableLanguages []string
+}
+
+// NewServer builds the API server around a document manager.
+func NewServer(m *document.Manager, opts Options) *Server {
+	if opts.MaxUploadBytes <= 0 {
+		opts.MaxUploadBytes = 64 << 20
+	}
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
+	if opts.Version == "" {
+		opts.Version = "dev"
+	}
+	if opts.Store == nil {
+		opts.Store = memory.New(0)
+	}
+	s := &Server{
+		manager:      m,
+		exporters:    map[string]exporter.Exporter{},
+		store:        opts.Store,
+		auth:         opts.KeyValidator,
+		recorder:     opts.ParseRecorder,
+		ocrLanguages: opts.OCRLanguages,
+		ocrAvailable: opts.AvailableLanguages,
+		maxUpload:    opts.MaxUploadBytes,
+		version:      opts.Version,
+		log:          opts.Logger,
+	}
+	for _, e := range []exporter.Exporter{jsonexp.New(), markdown.New(), text.New(), htmlexp.New()} {
+		s.exporters[e.Name()] = e
+	}
+	return s
+}
+
+// Handler returns the fully routed HTTP handler.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /version", s.handleVersion)
+	mux.HandleFunc("GET /v1/ocr/languages", s.handleLanguages)
+	mux.HandleFunc("POST /v1/parse", s.handleParse)
+	mux.HandleFunc("POST /v1/export", s.handleExport)
+	mux.HandleFunc("POST /v1/chunk", s.handleChunk)
+	mux.HandleFunc("POST /v1/documents", s.handleStoreDocument)
+	mux.HandleFunc("GET /v1/documents", s.handleListDocuments)
+	mux.HandleFunc("GET /v1/documents/{id}", s.handleGetDocument)
+	mux.HandleFunc("DELETE /v1/documents/{id}", s.handleDeleteDocument)
+	mux.HandleFunc("GET /v1/documents/{id}/export", s.handleExportDocument)
+	mux.HandleFunc("GET /v1/documents/{id}/chunks", s.handleChunkDocument)
+	mux.HandleFunc("GET /v1/documents/{id}/pages/{page}/image", s.handlePageImage)
+	mux.HandleFunc("GET /{$}", s.handleConsole)
+	mux.HandleFunc("GET /logo.png", s.handleLogo)
+	// Order: recover → log → CORS (answers preflight) → auth → routes.
+	return s.withRecovery(s.withLogging(s.withCORS(s.withAuth(mux))))
+}

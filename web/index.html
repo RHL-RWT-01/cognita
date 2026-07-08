@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cognita — Console</title>
+<link rel="icon" type="image/png" href="/logo.png">
+<style>
+  /* ---------- design tokens ---------- */
+  :root {
+    --bg: #f4f5f8;
+    --bg-grad-a: #eef0f6; --bg-grad-b: #f7f5fc;
+    --panel: #ffffff; --panel-2: #fafbfd;
+    --border: #e4e7ee; --border-strong: #d4d9e3;
+    --text: #171d2b; --text-2: #3d4557; --muted: #7b8494;
+    --accent: #5b5bd6; --accent-2: #7c5cd6;
+    --accent-ink: #ffffff;
+    --accent-soft: #eeeefc; --accent-soft-2: #f5f2fd;
+    --ok: #159a56; --ok-soft: #e5f6ed;
+    --err: #d33131; --err-soft: #fbeaea;
+    --code-bg: #f4f5f8;
+    --key: #6d3fc4; --str: #157a4a; --num: #b45d09; --bool: #c22f2f;
+    --shadow: 0 1px 2px rgba(23,29,43,.04), 0 8px 24px -12px rgba(23,29,43,.12);
+    --shadow-lg: 0 2px 6px rgba(23,29,43,.05), 0 20px 48px -20px rgba(23,29,43,.18);
+    --ring: 0 0 0 3px rgba(91,91,214,.22);
+    --radius: 14px;
+  }
+  html[data-theme="dark"] { color-scheme: dark; }
+  @media (prefers-color-scheme: dark) { html:not([data-theme="light"]) { color-scheme: dark; } }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) {
+      --bg: #0d1017;
+      --bg-grad-a: #0e1119; --bg-grad-b: #131020;
+      --panel: #151a24; --panel-2: #11151e;
+      --border: #262d3c; --border-strong: #333c4f;
+      --text: #e8ecf4; --text-2: #c3cad8; --muted: #8a93a6;
+      --accent: #8b8bf0; --accent-2: #a98bf0;
+      --accent-ink: #10121f;
+      --accent-soft: #232647; --accent-soft-2: #251f3d;
+      --ok: #46d68a; --ok-soft: #12291c;
+      --err: #f37272; --err-soft: #321616;
+      --code-bg: #0f131c;
+      --key: #c9b2f7; --str: #8ee6b4; --num: #f4ca64; --bool: #f7a3a3;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.5);
+      --shadow-lg: 0 2px 6px rgba(0,0,0,.35), 0 20px 48px -20px rgba(0,0,0,.6);
+      --ring: 0 0 0 3px rgba(139,139,240,.28);
+    }
+  }
+  html[data-theme="dark"] {
+    --bg: #0d1017;
+    --bg-grad-a: #0e1119; --bg-grad-b: #131020;
+    --panel: #151a24; --panel-2: #11151e;
+    --border: #262d3c; --border-strong: #333c4f;
+    --text: #e8ecf4; --text-2: #c3cad8; --muted: #8a93a6;
+    --accent: #8b8bf0; --accent-2: #a98bf0;
+    --accent-ink: #10121f;
+    --accent-soft: #232647; --accent-soft-2: #251f3d;
+    --ok: #46d68a; --ok-soft: #12291c;
+    --err: #f37272; --err-soft: #321616;
+    --code-bg: #0f131c;
+    --key: #c9b2f7; --str: #8ee6b4; --num: #f4ca64; --bool: #f7a3a3;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.5);
+    --shadow-lg: 0 2px 6px rgba(0,0,0,.35), 0 20px 48px -20px rgba(0,0,0,.6);
+    --ring: 0 0 0 3px rgba(139,139,240,.28);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--text);
+    background:
+      radial-gradient(1200px 500px at 15% -10%, var(--bg-grad-b), transparent 60%),
+      radial-gradient(1000px 460px at 90% -20%, var(--bg-grad-a), transparent 55%),
+      var(--bg);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 28px 20px 72px; }
+
+  /* ---------- header ---------- */
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 12px; flex: none;
+    overflow: hidden; display: grid; place-items: center;
+    box-shadow: 0 6px 18px -6px rgba(0,0,0,.45);
+  }
+  .logo img { width: 100%; height: 100%; display: block; border-radius: inherit; object-fit: cover; }
+  header .titles { line-height: 1.2; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  header .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  header .spacer { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12.5px; font-weight: 600; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 6px 12px; background: var(--panel);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); flex: none; }
+  .pill.ok  { color: var(--ok);  border-color: color-mix(in srgb, var(--ok) 35%, var(--border)); background: var(--ok-soft); }
+  .pill.ok .dot  { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+  .pill.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 35%, var(--border)); background: var(--err-soft); }
+  .pill.err .dot { background: var(--err); }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--muted); cursor: pointer;
+    display: grid; place-items: center; padding: 0;
+  }
+  .icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+
+  /* ---------- panels ---------- */
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 18px;
+    box-shadow: var(--shadow);
+  }
+
+  /* ---------- connection row ---------- */
+  .conn { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 720px) { .conn { grid-template-columns: 1fr; gap: 14px; } }
+  .field { min-width: 0; display: flex; flex-direction: column; }
+  label.small {
+    font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--muted); display: block; margin-bottom: 7px;
+  }
+  input[type=text], input[type=password], select {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 9px 12px; font-size: 14px; width: 100%; height: 40px;
+    transition: border-color .12s, box-shadow .12s;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+  /* custom select: hide native chevron, use our own so it matches inputs */
+  .selectwrap { position: relative; }
+  select {
+    appearance: none; -webkit-appearance: none; -moz-appearance: none;
+    padding-right: 34px; cursor: pointer;
+  }
+  .selectwrap .chev {
+    position: absolute; right: 11px; top: 50%; transform: translateY(-50%);
+    color: var(--muted); pointer-events: none;
+  }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .hint a { color: var(--accent); text-decoration: none; }
+  .hint a:hover { text-decoration: underline; }
+  .keywrap { position: relative; }
+  .keywrap .reveal {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    border: 0; background: none; color: var(--muted); cursor: pointer;
+    font-size: 11.5px; font-weight: 600; padding: 4px 7px; border-radius: 6px;
+  }
+  .keywrap .reveal:hover { color: var(--text); background: var(--code-bg); }
+
+  /* ---------- buttons ---------- */
+  button { font-family: inherit; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff; border: 0; border-radius: 10px;
+    padding: 10px 20px; font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: transform .08s, box-shadow .12s, opacity .12s;
+    box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .btn.ghost {
+    background: var(--panel); color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+    box-shadow: none;
+  }
+  .btn.ghost:hover:not(:disabled) { background: var(--accent-soft); }
+  .btn.sm { padding: 6px 13px; font-size: 12.5px; border-radius: 8px; }
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%; flex: none;
+    border: 2px solid rgba(255,255,255,.35); border-top-color: #fff;
+    animation: spin .7s linear infinite; display: none;
+  }
+  .btn.busy .spinner { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- drop zone ---------- */
+  #drop {
+    position: relative; border: 1.5px dashed var(--border-strong); border-radius: var(--radius);
+    padding: 40px 20px; text-align: center; cursor: pointer; margin-top: 18px;
+    color: var(--muted); transition: border-color .15s, background .15s;
+    background: var(--panel-2);
+  }
+  #drop:hover, #drop.hover {
+    border-color: var(--accent);
+    background: linear-gradient(135deg, var(--accent-soft), var(--accent-soft-2));
+  }
+  #drop .drop-icon {
+    width: 46px; height: 46px; margin: 0 auto 12px; border-radius: 13px;
+    background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center; transition: transform .15s;
+  }
+  #drop.hover .drop-icon, #drop:hover .drop-icon { transform: translateY(-2px) scale(1.05); }
+  #drop .headline { color: var(--text); font-weight: 600; font-size: 15px; }
+  #drop .headline .browse { color: var(--accent); }
+  #drop .formats { font-size: 12px; margin-top: 6px; }
+  #drop .formats code {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 5px;
+    padding: 1px 6px; margin: 0 2px; font-size: 11px;
+  }
+  .filechip {
+    display: none; margin-top: 14px; align-items: center; gap: 12px; text-align: left;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px 14px;
+  }
+  .filechip.show { display: flex; }
+  .filechip .ficon {
+    width: 36px; height: 36px; border-radius: 9px; flex: none;
+    background: var(--accent-soft); color: var(--accent); display: grid; place-items: center;
+    font-size: 10px; font-weight: 700; letter-spacing: .03em;
+  }
+  .filechip .fname { font-weight: 600; font-size: 14px; color: var(--text); word-break: break-all; }
+  .filechip .fsize { font-size: 12px; color: var(--muted); }
+  .filechip .clear {
+    margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer;
+    font-size: 18px; line-height: 1; padding: 6px; border-radius: 8px;
+  }
+  .filechip .clear:hover { color: var(--err); background: var(--err-soft); }
+
+  .actions { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
+
+  /* ---------- stats ---------- */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .stat {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .stat b { display: block; font-size: 18px; letter-spacing: -.01em; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- tabs ---------- */
+  .tabs {
+    display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 16px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 11px; padding: 4px; width: fit-content; max-width: 100%;
+  }
+  .tab {
+    padding: 7px 14px; font-size: 13px; cursor: pointer; border: 0;
+    background: none; color: var(--muted); font-weight: 600; border-radius: 8px;
+    transition: color .12s, background .12s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); background: var(--panel); box-shadow: var(--shadow); }
+  .view { display: none; animation: fade .18s ease; } .view.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- code & markdown ---------- */
+  pre, code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  pre {
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; overflow-x: auto; font-size: 12.5px; white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .md { max-width: 74ch; }
+  .md h1,.md h2,.md h3,.md h4 { line-height: 1.25; margin: 1.1em 0 .45em; letter-spacing: -.01em; }
+  .md h1 { font-size: 25px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .md h2 { font-size: 20px; } .md h3 { font-size: 16.5px; }
+  .md p { margin: .5em 0 .95em; color: var(--text-2); }
+  .md table { border-collapse: collapse; margin: .9em 0; display: block; overflow-x: auto; }
+  .md th, .md td { border: 1px solid var(--border); padding: 7px 13px; font-size: 13.5px; }
+  .md th { background: var(--code-bg); text-align: left; }
+  .md ul, .md ol { padding-left: 26px; color: var(--text-2); }
+  .md blockquote { border-left: 3px solid var(--accent); margin: .8em 0; padding: 2px 14px; color: var(--muted); }
+  .md a { color: var(--accent); }
+  .md code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  .md pre code { background: none; padding: 0; }
+  .md mark { background: color-mix(in srgb, #ffd54d 55%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }
+
+  /* ---------- metadata ---------- */
+  table.kv { border-collapse: collapse; width: 100%; }
+  table.kv td { border-bottom: 1px solid var(--border); padding: 9px 12px; font-size: 14px; }
+  table.kv tr:last-child td { border-bottom: 0; }
+  table.kv td:first-child {
+    color: var(--muted); width: 200px; font-size: 12px; font-weight: 600;
+    letter-spacing: .04em; text-transform: uppercase;
+  }
+
+  /* ---------- chunks ---------- */
+  .chunk {
+    border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+    margin-bottom: 12px; background: var(--panel-2);
+  }
+  .chunk .chead { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .chunk .badge {
+    font-size: 11px; font-weight: 600; color: var(--accent);
+    background: var(--accent-soft); border-radius: 6px; padding: 2px 8px;
+  }
+  .chunk .path { font-size: 12px; color: var(--muted); }
+  .chunk pre { margin: 0; }
+
+  /* ---------- pages ---------- */
+  .pagecard { margin: 0 0 20px; }
+  .pagecard figcaption { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .pagecard img {
+    max-width: 100%; border: 1px solid var(--border); border-radius: 10px;
+    background: #fff; box-shadow: var(--shadow);
+  }
+
+  /* ---------- JSON tree ---------- */
+  .json { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.65; }
+  .json details { padding-left: 18px; border-left: 1px solid var(--border); margin-left: 4px; }
+  .json > details { border-left: 0; margin-left: 0; }
+  .json summary { cursor: pointer; list-style: none; margin-left: -18px; border-radius: 6px; padding: 0 4px; }
+  .json > details > summary { margin-left: 0; }
+  .json summary:hover { background: var(--code-bg); }
+  .json summary::before { content: "▸ "; color: var(--muted); font-size: 10px; }
+  .json details[open] > summary::before { content: "▾ "; }
+  .json .k { color: var(--key); } .json .s { color: var(--str); }
+  .json .n { color: var(--num); } .json .b { color: var(--bool); }
+  .json .m { color: var(--muted); }
+
+  .toolbar { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
+  .toolbar .note { font-size: 12px; color: var(--muted); }
+  .hidden { display: none; }
+  footer { text-align: center; margin-top: 36px; font-size: 12px; color: var(--muted); }
+  footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <img src="/logo.png" alt="">
+    </div>
+    <div class="titles">
+      <h1>Cognita</h1>
+      <div class="sub">document understanding engine · console</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn ghost sm" id="ping" type="button">Check health</button>
+    <span class="pill" id="status"><span class="dot"></span><span id="status-text">not checked</span></span>
+    <button class="icon-btn" id="theme" title="Toggle theme" aria-label="Toggle theme">
+      <svg id="theme-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+      </svg>
+    </button>
+  </header>
+
+  <div class="panel">
+    <div class="conn">
+      <div class="field">
+        <label class="small" for="server">Server</label>
+        <input type="text" id="server" value="" spellcheck="false">
+      </div>
+      <div class="field">
+        <label class="small" for="apikey">API key</label>
+        <div class="keywrap">
+          <input type="password" id="apikey" value="" placeholder="X-API-Key"
+                 aria-describedby="apikey-help" spellcheck="false" autocomplete="off">
+          <button class="reveal" id="reveal" type="button" aria-label="Show or hide the API key">show</button>
+        </div>
+        <div class="hint" id="apikey-help">
+          Need a key? Contact <a href="mailto:rahulrawat4060@gmail.com">rahulrawat4060@gmail.com</a>
+        </div>
+      </div>
+      <div class="field">
+        <label class="small" for="lang">Document language</label>
+        <div class="selectwrap">
+          <select id="lang">
+            <option value="">Server default</option>
+          </select>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+        <div class="hint">OCR language for scanned/photo docs.</div>
+      </div>
+    </div>
+
+    <div id="drop" role="button" tabindex="0" aria-label="Choose or drop a document">
+      <div class="drop-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <path d="M17 8l-5-5-5 5"/>
+          <path d="M12 3v12"/>
+        </svg>
+      </div>
+      <div class="headline">Drop a document here, or <span class="browse">browse</span></div>
+      <div class="formats">
+        <code>PDF</code><code>DOCX</code><code>XLSX</code><code>PPTX</code><code>HTML</code><code>EML</code><code>PNG</code><code>JPG</code>
+        — scans and photos go through built-in OCR
+      </div>
+      <div class="filechip" id="filechip">
+        <div class="ficon" id="ficon">DOC</div>
+        <div>
+          <div class="fname" id="fname"></div>
+          <div class="fsize" id="fsize"></div>
+        </div>
+        <button class="clear" id="fileclear" type="button" title="Remove file" aria-label="Remove file">×</button>
+      </div>
+    </div>
+    <input type="file" id="file" accept=".pdf,.docx,.xlsx,.pptx,.html,.htm,.eml,.png,.jpg,.jpeg,.gif" class="hidden">
+
+    <div class="actions">
+      <button class="btn" id="parse" disabled type="button">
+        <span class="spinner" aria-hidden="true"></span><span id="parse-label">Parse document</span>
+      </button>
+      <span id="timing" class="hint" style="margin:0"></span>
+    </div>
+  </div>
+
+  <div class="panel hidden" id="results">
+    <div class="stats" id="stats"></div>
+    <div class="tabs" role="tablist">
+      <button class="tab" data-view="pages" role="tab">Pages</button>
+      <button class="tab" data-view="rendered" role="tab">Markdown</button>
+      <button class="tab" data-view="markdown" role="tab">Source</button>
+      <button class="tab" data-view="text" role="tab">Plain text</button>
+      <button class="tab" data-view="metadata" role="tab">Metadata</button>
+      <button class="tab" data-view="chunks" role="tab">RAG chunks</button>
+      <button class="tab active" data-view="ir" role="tab">Document IR</button>
+      <button class="tab" data-view="raw" role="tab">Full response</button>
+    </div>
+
+    <div class="view" id="view-pages"><div id="pages-out"></div></div>
+    <div class="view" id="view-rendered"><div class="md" id="md-rendered"></div></div>
+    <div class="view" id="view-markdown">
+      <div class="toolbar"><button class="btn ghost sm" id="copy-md" type="button">Copy markdown</button></div>
+      <pre id="md-source"></pre>
+    </div>
+    <div class="view" id="view-text"><pre id="text-out"></pre></div>
+    <div class="view" id="view-metadata"><table class="kv" id="meta-table"></table></div>
+    <div class="view" id="view-chunks"><div id="chunks-out"></div></div>
+    <div class="view active" id="view-ir">
+      <div class="toolbar">
+        <button class="btn ghost sm" id="ir-expand" type="button">Expand all</button>
+        <button class="btn ghost sm" id="ir-collapse" type="button">Collapse all</button>
+      </div>
+      <div class="json" id="ir-tree"></div>
+    </div>
+    <div class="view" id="view-raw">
+      <div class="toolbar">
+        <button class="btn ghost sm" id="copy-raw" type="button">Copy JSON</button>
+        <span class="note">binary image data is shortened here for display only — Copy JSON copies the complete response</span>
+      </div>
+      <pre id="raw-out"></pre>
+    </div>
+  </div>
+
+  <footer>
+    Cognita — deterministic document engine · pure Go, zero ML ·
+    <a href="https://github.com/run-llama/ParseBench" target="_blank" rel="noopener">benchmarked on ParseBench</a>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let selectedFile = null, lastResponse = null;
+
+// ---------- theme ----------
+(function initTheme() {
+  const saved = localStorage.getItem("cognita_theme");
+  if (saved) document.documentElement.dataset.theme = saved;
+  $("theme").addEventListener("click", () => {
+    const cur = document.documentElement.dataset.theme ||
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const next = cur === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("cognita_theme", next);
+  });
+})();
+
+// Default server: where this page is served from, else localhost.
+$("server").value = location.origin.startsWith("http") ? location.origin : "http://localhost:8080";
+
+// Persist the API key across reloads for convenience.
+$("apikey").value = localStorage.getItem("cognita_api_key") || "";
+$("apikey").addEventListener("change", () => localStorage.setItem("cognita_api_key", $("apikey").value.trim()));
+// ---------- OCR language dropdown ----------
+const LANG_NAMES = {
+  eng: "English", tha: "Thai", deu: "German", fra: "French", spa: "Spanish",
+  ita: "Italian", por: "Portuguese", nld: "Dutch", rus: "Russian", ara: "Arabic",
+  hin: "Hindi", ben: "Bengali", jpn: "Japanese", kor: "Korean", vie: "Vietnamese",
+  chi_sim: "Chinese (Simplified)", chi_tra: "Chinese (Traditional)",
+  ind: "Indonesian", tur: "Turkish", pol: "Polish", ukr: "Ukrainian",
+};
+const langName = c => LANG_NAMES[c] || c;
+
+async function loadLanguages() {
+  const sel = $("lang");
+  const saved = localStorage.getItem("cognita_ocr_lang") || "";
+  let langs = [], def = "";
+  try {
+    const r = await fetch($("server").value.replace(/\/$/, "") + "/v1/ocr/languages");
+    if (r.ok) { const j = await r.json(); langs = j.languages || []; def = j.default || ""; }
+  } catch (_) { /* offline: keep the single default option */ }
+
+  const opts = [{ v: "", label: def ? `Server default (${def})` : "Server default" }];
+  const hasEng = langs.includes("eng");
+  for (const l of langs) opts.push({ v: l, label: langName(l) });
+  if (hasEng) for (const l of langs) if (l !== "eng")
+    opts.push({ v: l + "+eng", label: `${langName(l)} + English` });
+
+  sel.innerHTML = "";
+  for (const o of opts) {
+    const el = document.createElement("option");
+    el.value = o.v; el.textContent = o.label;
+    sel.appendChild(el);
+  }
+  if (saved && opts.some(o => o.v === saved)) sel.value = saved;
+}
+$("lang").addEventListener("change", () => localStorage.setItem("cognita_ocr_lang", $("lang").value));
+$("server").addEventListener("change", loadLanguages);
+loadLanguages();
+$("reveal").addEventListener("click", () => {
+  const inp = $("apikey");
+  const show = inp.type === "password";
+  inp.type = show ? "text" : "password";
+  $("reveal").textContent = show ? "hide" : "show";
+});
+
+// apiHeaders merges the API key header (when set) into a headers object.
+function apiHeaders(extra) {
+  const h = extra ? { ...extra } : {};
+  const key = $("apikey").value.trim();
+  if (key) h["X-API-Key"] = key;
+  return h;
+}
+
+// ---------- status pill ----------
+function setStatus(msg, kind) {
+  $("status-text").textContent = msg || "idle";
+  $("status").className = "pill" + (kind ? " " + kind : "");
+}
+
+// ---------- file selection ----------
+const drop = $("drop"), fileInput = $("file");
+drop.addEventListener("click", e => { if (e.target.id !== "fileclear") fileInput.click(); });
+drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } });
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("hover"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("hover"));
+drop.addEventListener("drop", e => {
+  e.preventDefault(); drop.classList.remove("hover");
+  if (e.dataTransfer.files.length) pickFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener("change", () => { if (fileInput.files.length) pickFile(fileInput.files[0]); });
+
+function extOf(name) {
+  const i = name.lastIndexOf(".");
+  return i >= 0 ? name.slice(i + 1).toUpperCase() : "DOC";
+}
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / 1048576).toFixed(2) + " MB";
+}
+function pickFile(f) {
+  selectedFile = f;
+  $("fname").textContent = f.name;
+  $("fsize").textContent = fmtSize(f.size);
+  $("ficon").textContent = extOf(f.name).slice(0, 4);
+  $("filechip").classList.add("show");
+  $("parse").disabled = false;
+}
+$("fileclear").addEventListener("click", e => {
+  e.stopPropagation();
+  selectedFile = null;
+  fileInput.value = "";
+  $("filechip").classList.remove("show");
+  $("parse").disabled = true;
+});
+
+// ---------- health check ----------
+$("ping").addEventListener("click", async () => {
+  setStatus("checking…");
+  try {
+    const r = await fetch($("server").value.replace(/\/$/, "") + "/health", { headers: apiHeaders() });
+    const j = await r.json();
+    setStatus(j.status === "ok" ? "server is up" : "unexpected reply", j.status === "ok" ? "ok" : "err");
+  } catch (e) {
+    setStatus("unreachable", "err");
+  }
+});
+
+// ---------- parse ----------
+$("parse").addEventListener("click", async () => {
+  if (!selectedFile) return;
+  const btn = $("parse");
+  btn.disabled = true; btn.classList.add("busy");
+  $("parse-label").textContent = "Parsing…";
+  $("timing").textContent = "";
+  const form = new FormData();
+  form.append("file", selectedFile);
+  const lang = $("lang").value.trim();
+  const langQuery = lang ? ("?language=" + encodeURIComponent(lang)) : "";
+  const t0 = performance.now();
+  try {
+    const r = await fetch($("server").value.replace(/\/$/, "") + "/v1/parse" + langQuery, { method: "POST", body: form, headers: apiHeaders() });
+    const ms = Math.round(performance.now() - t0);
+    const j = await r.json();
+    if (!r.ok) {
+      setStatus(`error ${r.status}: ${(j.error && j.error.message) || "request failed"}`, "err");
+      $("results").classList.add("hidden");
+      return;
+    }
+    lastResponse = j;
+    chunksLoadedFor = null;
+    lastMs = ms;
+    const engine = j.metadata && j.metadata.custom && j.metadata.custom.ocr_engine;
+    setStatus(engine ? `parsed via OCR (${engine})` : "parsed", "ok");
+    showResults(j);
+  } catch (e) {
+    setStatus("request failed: " + e.message, "err");
+  } finally {
+    btn.disabled = !selectedFile; btn.classList.remove("busy");
+    $("parse-label").textContent = "Parse document";
+  }
+});
+let lastMs = 0;
+
+// ---------- tabs ----------
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + t.dataset.view));
+  if (t.dataset.view === "chunks") loadChunks();
+}));
+
+// ---------- RAG chunks (fetched lazily from the parsed IR) ----------
+let chunksLoadedFor = null;
+async function loadChunks() {
+  if (!lastResponse || !lastResponse.document) return;
+  const docId = lastResponse.document.id;
+  if (chunksLoadedFor === docId) return;
+  const out = $("chunks-out");
+  out.innerHTML = '<p style="color:var(--muted)">chunking…</p>';
+  try {
+    const r = await fetch($("server").value.replace(/\/$/, "") + "/v1/chunk?max_chars=1200", {
+      method: "POST",
+      headers: apiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(lastResponse.document),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error((j.error && j.error.message) || r.status);
+    chunksLoadedFor = docId;
+    out.innerHTML = "";
+    for (const c of j.chunks) {
+      const card = document.createElement("div");
+      card.className = "chunk";
+      const head = document.createElement("div");
+      head.className = "chead";
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = c.id;
+      head.appendChild(badge);
+      const info = document.createElement("span");
+      info.className = "path";
+      info.textContent = `${c.chars} chars · pages ${(c.pages || []).join(",")}` +
+        (c.heading_path ? ` · ${c.heading_path.join(" › ")}` : "");
+      head.appendChild(info);
+      const pre = document.createElement("pre");
+      pre.textContent = c.text;
+      card.appendChild(head);
+      card.appendChild(pre);
+      out.appendChild(card);
+    }
+    if (!j.chunks.length) out.innerHTML = '<p style="color:var(--muted)">no chunkable text</p>';
+  } catch (e) {
+    out.innerHTML = "";
+    const p = document.createElement("p");
+    p.style.color = "var(--err)";
+    p.textContent = "chunking failed: " + e.message;
+    out.appendChild(p);
+  }
+}
+
+// ---------- results ----------
+function countBlocks(blocks) {
+  let n = 0;
+  for (const b of blocks || []) {
+    n += 1 + countBlocks(b.children);
+    if (b.table) for (const row of b.table.rows || [])
+      for (const c of row.cells || []) n += countBlocks(c.blocks);
+  }
+  return n;
+}
+
+function showResults(j) {
+  $("results").classList.remove("hidden");
+  const doc = j.document || {};
+  let blocks = 0;
+  for (const p of doc.pages || []) blocks += countBlocks(p.blocks);
+  $("stats").innerHTML = "";
+  const stats = [
+    [doc.source_format ? doc.source_format.toUpperCase() : "?", "Format"],
+    [(doc.pages || []).length, "Pages"],
+    [blocks, "Blocks"],
+    [lastMs + " ms", "Parse time"],
+    [doc.id || "—", "Doc ID"],
+  ];
+  for (const [v, k] of stats) {
+    const d = document.createElement("div");
+    d.className = "stat";
+    const b = document.createElement("b"); b.textContent = v;
+    const s = document.createElement("span"); s.textContent = k;
+    d.appendChild(b); d.appendChild(s);
+    $("stats").appendChild(d);
+  }
+  renderPages(j.page_images || []);
+  $("md-rendered").innerHTML = renderMarkdown(j.markdown || "");
+  $("md-source").textContent = j.markdown || "(empty)";
+  $("text-out").textContent = j.text || "(empty)";
+  renderMeta(j.metadata || {});
+  $("ir-tree").innerHTML = "";
+  $("ir-tree").appendChild(jsonNode(doc, null, 2));
+  $("raw-out").textContent = JSON.stringify(j, truncateBase64, 2);
+  $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// renderPages shows one actual image per page (original scan or rendered
+// preview).
+function renderPages(pages) {
+  const out = $("pages-out");
+  out.innerHTML = "";
+  if (!pages.length) {
+    out.innerHTML = '<p style="color:var(--muted)">no page images in response</p>';
+    return;
+  }
+  for (const p of pages) {
+    const card = document.createElement("figure");
+    card.className = "pagecard";
+    const cap = document.createElement("figcaption");
+    cap.textContent = `page ${p.page} · ${p.source} · ${p.mime}`;
+    const img = document.createElement("img");
+    img.src = `data:${p.mime};base64,${p.data}`;
+    img.loading = "lazy";
+    card.appendChild(cap);
+    card.appendChild(img);
+    out.appendChild(card);
+  }
+}
+
+function renderMeta(md) {
+  const tbl = $("meta-table");
+  tbl.innerHTML = "";
+  const entries = Object.entries(md).filter(([, v]) => v !== "" && v != null);
+  if (!entries.length) tbl.innerHTML = "<tr><td>—</td><td>no metadata</td></tr>";
+  for (const [k, v] of entries) {
+    const tr = tbl.insertRow();
+    tr.insertCell().textContent = k;
+    tr.insertCell().textContent = typeof v === "object" ? JSON.stringify(v) : String(v);
+  }
+}
+
+function truncateBase64(key, val) {
+  if (typeof val === "string" && val.length > 300 && key === "data")
+    return val.slice(0, 80) + `… (${val.length} chars base64)`;
+  return val;
+}
+
+// ---------- collapsible JSON tree ----------
+function jsonNode(val, key, openDepth, parent) {
+  const frag = document.createElement("span");
+  const keyHTML = key != null ? `<span class="k">${escapeHTML(key)}</span><span class="m">: </span>` : "";
+  if (val === null || typeof val !== "object") {
+    // Image bytes: show a real thumbnail instead of a wall of base64.
+    if (key === "data" && typeof val === "string" && val.length > 120 &&
+        parent && typeof parent.mime === "string" && parent.mime.startsWith("image/")) {
+      const div = document.createElement("div");
+      const label = document.createElement("span");
+      label.innerHTML = keyHTML + `<span class="m">${escapeHTML(`binary image · ${val.length} chars base64`)}</span>`;
+      const img = document.createElement("img");
+      img.src = `data:${parent.mime};base64,${val}`;
+      img.style.cssText = "display:block;max-height:140px;max-width:320px;margin:4px 0 4px 18px;border:1px solid var(--border);border-radius:6px;background:#fff";
+      div.appendChild(label);
+      div.appendChild(img);
+      return div;
+    }
+    let cls = "n", text = JSON.stringify(val);
+    if (typeof val === "string") {
+      cls = "s";
+      if (key === "data" && val.length > 120) text = JSON.stringify(val.slice(0, 60) + `… (${val.length} chars)`);
+    }
+    if (typeof val === "boolean" || val === null) cls = "b";
+    frag.innerHTML = keyHTML + `<span class="${cls}">${escapeHTML(text)}</span>`;
+    const div = document.createElement("div");
+    div.appendChild(frag);
+    return div;
+  }
+  const isArr = Array.isArray(val);
+  const entries = isArr ? val.map((v, i) => [i, v]) : Object.entries(val);
+  const det = document.createElement("details");
+  if (openDepth > 0) det.open = true;
+  const sum = document.createElement("summary");
+  const preview = isArr ? `Array(${entries.length})` : hintFor(val, entries.length);
+  sum.innerHTML = keyHTML + `<span class="m">${escapeHTML(preview)}</span>`;
+  det.appendChild(sum);
+  for (const [k, v] of entries) det.appendChild(jsonNode(v, String(k), openDepth - 1, val));
+  return det;
+}
+
+function hintFor(obj, n) {
+  if (obj.type && obj.id) return `{${obj.type} · ${obj.id}}`;
+  if (obj.number != null && obj.blocks) return `{page ${obj.number} · ${obj.blocks.length} blocks}`;
+  return `Object(${n})`;
+}
+
+$("ir-expand").addEventListener("click", () => $("ir-tree").querySelectorAll("details").forEach(d => d.open = true));
+$("ir-collapse").addEventListener("click", () => $("ir-tree").querySelectorAll("details").forEach(d => d.open = false));
+$("copy-raw").addEventListener("click", () => {
+  // Copy the FULL response (the pretty-printed view truncates binary data
+  // for display only).
+  const full = JSON.stringify(lastResponse, null, 2);
+  navigator.clipboard.writeText(full).then(
+    () => setStatus("copied full response", "ok"), () => setStatus("copy failed", "err"));
+});
+$("copy-md").addEventListener("click", () => {
+  navigator.clipboard.writeText((lastResponse && lastResponse.markdown) || "").then(
+    () => setStatus("copied markdown", "ok"), () => setStatus("copy failed", "err"));
+});
+
+// ---------- tiny markdown renderer (headings, lists, tables, code, quotes, inline) ----------
+function escapeHTML(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function inlineMD(s) {
+  let out = escapeHTML(s);
+  out = out.replace(/!\[([^\]]*)\]\(([^)]*)\)/g, '<em>[image: $1]</em>');
+  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, t, u) =>
+    /^https?:/i.test(u) ? `<a href="${u}" target="_blank" rel="noopener">${t}</a>` : `<a>${t}</a>`);
+  out = out.replace(/\*\*\*([^*]+)\*\*\*/g, "<strong><em>$1</em></strong>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  out = out.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+  // Styling tags Cognita emits in markdown (already HTML-escaped above).
+  out = out.replace(/&lt;(\/?)(u|sup|sub|mark)&gt;/g, "<$1$2>");
+  out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+  return out;
+}
+function renderMarkdown(src) {
+  const lines = src.split("\n");
+  let html = "", i = 0;
+  const listStack = []; // nesting depths of open lists
+  const closeLists = depth => {
+    while (listStack.length && listStack[listStack.length - 1].depth >= depth) {
+      html += listStack.pop().ordered ? "</ol>" : "</ul>";
+    }
+  };
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^```/.test(line)) {
+      closeLists(0);
+      let code = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
+      i++;
+      html += `<pre><code>${escapeHTML(code.join("\n"))}</code></pre>`;
+      continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { closeLists(0); html += `<h${h[1].length}>${inlineMD(h[2])}</h${h[1].length}>`; i++; continue; }
+    const q = line.match(/^>\s?(.*)$/);
+    if (q) {
+      closeLists(0);
+      let qs = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) qs.push(lines[i++].replace(/^>\s?/, ""));
+      html += `<blockquote>${inlineMD(qs.join(" "))}</blockquote>`;
+      continue;
+    }
+    if (/^<table>/.test(line.trim())) {
+      // Cognita emits HTML tables inline in markdown; pass them through
+      // after sanitizing to table-structure tags only.
+      closeLists(0);
+      let buf = [];
+      while (i < lines.length) { buf.push(lines[i]); if (/<\/table>/.test(lines[i])) { i++; break; } i++; }
+      html += sanitizeTableHTML(buf.join("\n"));
+      continue;
+    }
+    if (/^\|.*\|\s*$/.test(line)) {
+      closeLists(0);
+      let rows = [];
+      while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) rows.push(lines[i++]);
+      html += renderTable(rows);
+      continue;
+    }
+    const li = line.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+    if (li) {
+      const depth = Math.floor(li[1].length / 4), ordered = /\d/.test(li[2]);
+      closeLists(depth + 1);
+      if (!listStack.length || listStack[listStack.length - 1].depth < depth) {
+        listStack.push({ depth, ordered });
+        html += ordered ? "<ol>" : "<ul>";
+      }
+      html += `<li>${inlineMD(li[3])}</li>`;
+      i++;
+      continue;
+    }
+    if (/^\s*$/.test(line)) { closeLists(0); i++; continue; }
+    closeLists(0);
+    let para = [];
+    while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#|>|\||```|<table>|\s*([-*]|\d+\.)\s)/.test(lines[i]))
+      para.push(lines[i++]);
+    if (para.length) html += `<p>${inlineMD(para.join(" "))}</p>`;
+    else i++;
+  }
+  closeLists(0);
+  return html || '<p style="color:var(--muted)">(empty)</p>';
+}
+// sanitizeTableHTML keeps only table structure tags (with row/colspan) and
+// escapes everything else, so raw document text can never inject markup.
+function sanitizeTableHTML(src) {
+  const token = /<\/?(table|thead|tbody|tr|th|td)((?:\s+(?:rowspan|colspan)="\d{1,3}")*)\s*\/?>/gi;
+  let out = "", last = 0, m;
+  while ((m = token.exec(src)) !== null) {
+    out += escapeHTML(src.slice(last, m.index));
+    out += m[0].toLowerCase().startsWith("</")
+      ? `</${m[1].toLowerCase()}>`
+      : `<${m[1].toLowerCase()}${m[2] || ""}>`;
+    last = m.index + m[0].length;
+  }
+  out += escapeHTML(src.slice(last));
+  return out;
+}
+function renderTable(rows) {
+  const cells = r => r.replace(/^\||\|\s*$/g, "").split("|").map(c => c.trim());
+  let html = "<table>";
+  const body = rows.filter(r => !/^\|(\s*:?-+:?\s*\|)+\s*$/.test(r));
+  body.forEach((r, idx) => {
+    const tag = idx === 0 && rows.length > 1 && /^\|(\s*:?-+:?\s*\|)+\s*$/.test(rows[1]) ? "th" : "td";
+    html += "<tr>" + cells(r).map(c => `<${tag}>${inlineMD(c)}</${tag}>`).join("") + "</tr>";
+  });
+  return html + "</table>";
+}
+</script>
+</body>
+</html>

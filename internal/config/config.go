@@ -1,0 +1,156 @@
+// Package config loads server configuration from an optional JSON file with
+// environment-variable overrides. Precedence: defaults < file < env.
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config holds all server settings.
+type Config struct {
+	// Addr is the listen address, e.g. ":8080".
+	Addr string `json:"addr"`
+	// MaxUploadMB caps the size of an uploaded document in mebibytes.
+	MaxUploadMB int64 `json:"max_upload_mb"`
+	// ReadTimeoutSec / WriteTimeoutSec are HTTP server timeouts in seconds.
+	ReadTimeoutSec  int `json:"read_timeout_sec"`
+	WriteTimeoutSec int `json:"write_timeout_sec"`
+	// ShutdownGraceSec is how long to wait for in-flight requests on shutdown.
+	ShutdownGraceSec int `json:"shutdown_grace_sec"`
+	// OCR configures text recognition for scanned pages and images.
+	OCR OCRConfig `json:"ocr"`
+	// Storage configures the document store.
+	Storage StorageConfig `json:"storage"`
+	// Auth configures API-key authentication.
+	Auth AuthConfig `json:"auth"`
+}
+
+// AuthConfig configures API-key authentication against MongoDB.
+type AuthConfig struct {
+	// Enabled turns on key enforcement. When on, every route except
+	// GET /health and GET / requires a valid key.
+	Enabled bool `json:"enabled"`
+	// MongoURI is the MongoDB connection string.
+	MongoURI string `json:"mongo_uri"`
+	// MongoDB is the database name; Collection holds the keys.
+	MongoDB    string `json:"mongo_db"`
+	Collection string `json:"collection"`
+	// ParseCollection stores per-key parse audit events (default: parse_events).
+	ParseCollection string `json:"parse_collection"`
+}
+
+// OCRConfig selects and tunes the OCR engine.
+type OCRConfig struct {
+	// Engine is "auto" (tesseract when installed, else builtin), "builtin",
+	// "tesseract" or "off".
+	Engine string `json:"engine"`
+	// TesseractPath overrides $PATH discovery of the tesseract binary.
+	TesseractPath string `json:"tesseract_path"`
+	// Languages is the tesseract language spec, e.g. "eng" or "eng+deu".
+	Languages string `json:"languages"`
+}
+
+// StorageConfig tunes the document store.
+type StorageConfig struct {
+	// MaxDocuments bounds the in-memory store (oldest evicted first).
+	MaxDocuments int `json:"max_documents"`
+}
+
+// Default returns the built-in defaults.
+func Default() Config {
+	return Config{
+		Addr:             ":8080",
+		MaxUploadMB:      64,
+		ReadTimeoutSec:   60,
+		WriteTimeoutSec:  120,
+		ShutdownGraceSec: 10,
+		OCR:              OCRConfig{Engine: "auto", Languages: "eng"},
+		Storage:          StorageConfig{MaxDocuments: 100},
+		Auth: AuthConfig{
+			ParseCollection: "parse_events",
+			Enabled:         true,
+			MongoURI:        "mongodb://localhost:27017",
+			MongoDB:         "cognita",
+			Collection:      "api_keys",
+		},
+	}
+}
+
+// Load builds the config: defaults, then the JSON file at path (skipped if
+// path is empty; an error only if the file exists but is invalid), then env.
+func Load(path string) (Config, error) {
+	cfg := Default()
+	if path != "" {
+		data, err := os.ReadFile(path)
+		switch {
+		case os.IsNotExist(err):
+			// optional file; keep defaults
+		case err != nil:
+			return cfg, fmt.Errorf("config: reading %s: %w", path, err)
+		default:
+			if err := json.Unmarshal(data, &cfg); err != nil {
+				return cfg, fmt.Errorf("config: parsing %s: %w", path, err)
+			}
+		}
+	}
+	applyEnv(&cfg)
+	return cfg, nil
+}
+
+func applyEnv(cfg *Config) {
+	if v := os.Getenv("COGNITA_ADDR"); v != "" {
+		cfg.Addr = v
+	}
+	if v := os.Getenv("COGNITA_MAX_UPLOAD_MB"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			cfg.MaxUploadMB = n
+		}
+	}
+	if v := os.Getenv("COGNITA_OCR_ENGINE"); v != "" {
+		cfg.OCR.Engine = v
+	}
+	if v := os.Getenv("COGNITA_TESSERACT_PATH"); v != "" {
+		cfg.OCR.TesseractPath = v
+	}
+	if v := os.Getenv("COGNITA_OCR_LANGUAGES"); v != "" {
+		cfg.OCR.Languages = v
+	}
+	if v := os.Getenv("COGNITA_AUTH_ENABLED"); v != "" {
+		cfg.Auth.Enabled = v == "1" || strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("COGNITA_MONGO_URI"); v != "" {
+		cfg.Auth.MongoURI = v
+	}
+	if v := os.Getenv("COGNITA_MONGO_DB"); v != "" {
+		cfg.Auth.MongoDB = v
+	}
+	if v := os.Getenv("COGNITA_MONGO_COLLECTION"); v != "" {
+		cfg.Auth.Collection = v
+	}
+	if v := os.Getenv("COGNITA_MONGO_PARSE_COLLECTION"); v != "" {
+		cfg.Auth.ParseCollection = v
+	}
+}
+
+// MaxUploadBytes returns the upload cap in bytes.
+func (c Config) MaxUploadBytes() int64 { return c.MaxUploadMB << 20 }
+
+// ReadTimeout returns the read timeout as a duration.
+func (c Config) ReadTimeout() time.Duration {
+	return time.Duration(c.ReadTimeoutSec) * time.Second
+}
+
+// WriteTimeout returns the write timeout as a duration.
+func (c Config) WriteTimeout() time.Duration {
+	return time.Duration(c.WriteTimeoutSec) * time.Second
+}
+
+// ShutdownGrace returns the shutdown grace period as a duration.
+func (c Config) ShutdownGrace() time.Duration {
+	return time.Duration(c.ShutdownGraceSec) * time.Second
+}

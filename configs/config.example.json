@@ -1,0 +1,22 @@
+{
+  "addr": ":8080",
+  "max_upload_mb": 64,
+  "read_timeout_sec": 60,
+  "write_timeout_sec": 120,
+  "shutdown_grace_sec": 10,
+  "ocr": {
+    "engine": "tesseract",
+    "tesseract_path": "",
+    "languages": "tha+eng"
+  },
+  "storage": {
+    "max_documents": 100
+  },
+  "auth": {
+    "enabled": true,
+    "mongo_uri": "mongodb://localhost:27017",
+    "mongo_db": "cognita",
+    "collection": "api_keys",
+    "parse_collection": "parse_events"
+  }
+}

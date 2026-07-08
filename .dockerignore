@@ -1,0 +1,9 @@
+.git
+.env
+x-parsebench
+tests
+docs
+*.pdf
+*.png
+!web/logo.png
+plan.md
