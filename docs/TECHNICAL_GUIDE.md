@@ -76,6 +76,200 @@ below 1.0; explicit facts (a DOCX heading style, an XLSX cell) keep 1.0.**
 
 ---
 
+## 2a. Full architecture (end-to-end)
+
+The diagram below traces a request from the wire all the way to output,
+naming every component and the two paths a document can take through the
+core: the **structured path** (Office/HTML/email parsers emit IR directly)
+and the **primitive path** (PDF/image parsers emit coordinates that OCR and
+the layout engine turn into IR).
+
+```mermaid
+flowchart TB
+    %% ===================== CLIENT / API =====================
+    Client(["Client<br/>curl · console · SDK"]) -->|"HTTP upload"| MW
+
+    subgraph API_LAYER["internal/api — HTTP surface (net/http, Go 1.22 routing)"]
+        direction TB
+        MW["middleware.go<br/>request logging · upload-size limit · API-key auth"]
+        Routes["api.go · handlers.go · documents.go<br/>/v1/parse · /export · /chunk · /documents · /pages/.../image"]
+        MW --> Routes
+    end
+
+    subgraph AUTH["internal/apikey — optional auth (COGNITA_AUTH_ENABLED)"]
+        direction TB
+        Validator["Validator interface<br/>Valid(ctx, key)"]
+        Mongo[("mongostore<br/>go.mongodb.org/mongo-driver<br/>(the ONLY 3rd-party dep)")]
+        Validator -. concrete backend .-> Mongo
+    end
+    MW -. "validate key" .-> Validator
+
+    subgraph CFG["internal/config"]
+        Conf["defaults < JSON file < env<br/>dotenv.go loads .env first"]
+    end
+    Conf -. "COGNITA_* settings" .-> API_LAYER
+    Conf -. "OCR engine · auth · limits" .-> Manager
+
+    %% ===================== ORCHESTRATOR =====================
+    Routes -->|"raw bytes"| Manager
+
+    subgraph CORE["internal/document/manager.go — the orchestrator (detect → parse → stages → layout → finalize)"]
+        direction TB
+
+        Detect["1 · internal/detector<br/>content-sniff format (never the filename)<br/>%PDF · PNG/JPEG magic · PK-zip parts · HTML sig · RFC 5322"]
+
+        Detect --> Registry{{"2 · internal/parser<br/>global registry — Parser.Parse()<br/>self-registered at startup"}}
+
+        %% ---- Structured parsers (emit IR directly) ----
+        subgraph SP["Structured parsers → ir.Document (structure is explicit)"]
+            direction TB
+            Docx["docx<br/>WordprocessingML"]
+            Xlsx["xlsx<br/>worksheet → Table"]
+            Pptx["pptx<br/>slide → Page"]
+            Html["html<br/>hand-written tokenizer+DOM"]
+            Email["email<br/>net/mail · MIME tree"]
+            OOXML["ooxml (shared ZIP+XML reader)"]
+            Docx --- OOXML
+            Xlsx --- OOXML
+            Pptx --- OOXML
+            Email -. "HTML bodies" .-> Html
+        end
+
+        %% ---- Primitive parsers (emit coordinates only) ----
+        subgraph PP["Primitive parsers → primitive.Document (coordinates only)"]
+            direction TB
+            PDF["pdf (~4,700 LOC, from scratch)<br/>lexer · object · document/xref · pages<br/>filter · content-VM · font · encoding · sfnt · images"]
+            Image["image<br/>full-page raster → Page.Preview"]
+        end
+
+        Registry --> SP
+        Registry --> PP
+
+        %% ---- Primitive pipeline: OCR ----
+        subgraph OCRS["3 · internal/ocr — primitive Stage (image → positioned words)"]
+            direction TB
+            OcrStage["stage.go<br/>no native text? OCR images → fragments"]
+            EngSel{"engine (COGNITA_OCR_ENGINE)"}
+            Builtin["builtin.go — pure Go<br/>Otsu → deskew → CC-segment → template match"]
+            Tess["tesseract.go — shells out to<br/>tesseract binary (no CGo), parses TSV"]
+            Imaging["internal/imaging<br/>decode · grayscale · Otsu · deskew · CCA"]
+            OcrStage --> EngSel
+            EngSel -->|"builtin / auto-fallback"| Builtin
+            EngSel -->|"tesseract / auto"| Tess
+            Builtin --- Imaging
+        end
+        PP --> OcrStage
+
+        %% ---- Layout engine (primitive → IR) ----
+        subgraph LAY["4 · internal/layout — structure recovery (primitive docs ONLY)"]
+            direction TB
+            Deco["decorations.go<br/>underline/strike/highlight"]
+            Lines["lines.go → baseline lines"]
+            Blocks["blocks.go → blocks · reading order · columns"]
+            Tables["tables.go → Table blocks · colspans"]
+            Classify["classify.go → headings/lists/code/furniture"]
+            LEngine["engine.go — orchestrates · assigns confidence"]
+            Deco --> Lines --> Blocks --> Tables --> Classify --> LEngine
+        end
+        OcrStage --> Deco
+
+        %% ---- Fonts feed OCR + render ----
+        Font["internal/font<br/>embedded bitmap glyphs"]
+        Font -. "glyph templates" .-> Builtin
+
+        %% ---- Text normalization ----
+        Norm["5 · internal/textnorm<br/>ligatures · unicode spaces · soft hyphens"]
+
+        SP --> Norm
+        LEngine --> Norm
+    end
+
+    %% ===================== IR =====================
+    Norm --> IR
+
+    subgraph IRPKG["internal/ir — the narrow waist (Document → Page → Block → Span)"]
+        IR["ir.Document<br/>ID = SHA-256 content hash · BBox · confidence · metadata map"]
+    end
+
+    %% ===================== CONSUMERS =====================
+    IR --> Exporters
+    IR --> Chunker
+    IR --> Render
+    IR --> Store
+
+    subgraph OUT["Consumers — IR in, output out (nothing here knows the source format)"]
+        direction TB
+        subgraph Exporters["internal/exporter"]
+            MD["markdown"]
+            HTMLo["html"]
+            TXT["text"]
+            JSONo["json (full IR)"]
+        end
+        Chunker["internal/chunk<br/>structure-aware RAG chunks<br/>heading-path breadcrumb · block IDs"]
+        Render["internal/render<br/>geometric.go (PDF/OCR) · flow.go (DOCX) · raster passthrough"]
+    end
+    Render -. "draws IR text" .-> Font
+
+    subgraph STOR["internal/storage"]
+        Store[("Store interface<br/>storage/memory (bounded)<br/>disk/DB pluggable")]
+    end
+
+    Exporters -->|"markdown/html/text/json"| Resp(["HTTP response"])
+    Chunker -->|"chunks"| Resp
+    Render -->|"page PNG"| Resp
+    Store -->|"stored IR · re-export · re-chunk"| Resp
+    Resp --> Client
+
+    %% ===================== STARTUP =====================
+    subgraph CMD["cmd — binaries"]
+        Server["cmd/server<br/>registers parsers · wires OCR/storage/auth · graceful shutdown"]
+        Genkey["cmd/genkey<br/>mints API key → Mongo"]
+    end
+    Server -. "registers" .-> Registry
+    Server -. "starts" .-> API_LAYER
+    Genkey -. "writes key" .-> Mongo
+
+    classDef struct fill:#1f6feb22,stroke:#1f6feb,color:#c9d1d9;
+    classDef prim fill:#a3711022,stroke:#d29922,color:#c9d1d9;
+    classDef core fill:#23863622,stroke:#238636,color:#c9d1d9;
+    classDef irc fill:#8957e522,stroke:#8957e5,color:#c9d1d9;
+    class SP,Docx,Xlsx,Pptx,Html,Email,OOXML struct;
+    class PP,PDF,Image,OCRS,OcrStage,Builtin,Tess,Imaging,EngSel,LAY,Deco,Lines,Blocks,Tables,Classify,LEngine prim;
+    class IR,IRPKG irc;
+```
+
+**How to read it, following the actual flow:**
+
+1. **API layer** (`internal/api`) — the request hits middleware (logging,
+   upload cap, optional API-key auth via `internal/apikey` → MongoDB), then a
+   thin handler. `internal/config` supplies every `COGNITA_*` knob.
+2. **Detect** (`internal/detector`) — format is sniffed from bytes, never the
+   filename.
+3. **Parse** (`internal/parser` registry) — the file splits into one of two
+   paths:
+   - **Structured path** (blue): DOCX/XLSX/PPTX/HTML/email emit a fully
+     structured `ir.Document` directly and **skip OCR and layout entirely**.
+   - **Primitive path** (amber): PDF/image emit a `primitive.Document` of raw
+     coordinates.
+4. **OCR** (`internal/ocr`, a primitive Stage) — pages with no native text get
+   their images recognized into positioned fragments; engine is chosen by
+   config (`builtin` pure-Go / `tesseract` / `auto`).
+5. **Layout** (`internal/layout`) — coordinate fragments become real structure
+   (lines → blocks → tables, headings/lists classified), each with a
+   confidence score.
+6. **Normalize** (`internal/textnorm`) — both paths converge here for clean
+   text.
+7. **IR** (`internal/ir`, purple) — the narrow waist. Content-hash ID makes
+   output deterministic.
+8. **Consumers** — exporters (markdown/html/text/json), the RAG chunker, the
+   page renderer, and storage all read **only** IR; none of them can tell what
+   the original format was. Results flow back out as the HTTP response.
+
+`cmd/server` wires the whole graph at startup (registering parsers, selecting
+the OCR engine, storage, and auth); `cmd/genkey` seeds the API-key store.
+
+---
+
 ## 3. The Intermediate Representation (IR) — the heart
 
 **Package:** `internal/ir` · **Libraries:** stdlib only (`time`, `strings`)
