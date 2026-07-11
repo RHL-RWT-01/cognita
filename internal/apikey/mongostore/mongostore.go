@@ -107,6 +107,7 @@ func (s *Store) RecordParse(ctx context.Context, ev apikey.ParseEvent) error {
 		"size_bytes":  ev.SizeBytes,
 		"pages":       ev.Pages,
 		"ocr_engine":  ev.OCREngine,
+		"mode":        ev.Mode,
 		"languages":   ev.Languages,
 		"document_id": ev.DocumentID,
 		"duration_ms": ev.DurationMS,

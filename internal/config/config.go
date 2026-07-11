@@ -24,6 +24,8 @@ type Config struct {
 	ShutdownGraceSec int `json:"shutdown_grace_sec"`
 	// OCR configures text recognition for scanned pages and images.
 	OCR OCRConfig `json:"ocr"`
+	// VLM configures the optional vision-model parse mode (mode=vlm).
+	VLM VLMConfig `json:"vlm"`
 	// Storage configures the document store.
 	Storage StorageConfig `json:"storage"`
 	// Auth configures API-key authentication.
@@ -55,6 +57,24 @@ type OCRConfig struct {
 	Languages string `json:"languages"`
 }
 
+// VLMConfig configures vision-model (VLM) document parsing. VLM mode is
+// enabled when an API key is present and is always opt-in per request
+// (POST /v1/parse?mode=vlm); the deterministic pipeline stays the default.
+type VLMConfig struct {
+	// APIKey is the Google Gemini API key. Empty disables VLM mode.
+	APIKey string `json:"api_key"`
+	// Model is the Gemini model id (default "gemini-2.5-flash").
+	Model string `json:"model"`
+	// TimeoutSec bounds one VLM parse call, uploads included (default 240).
+	TimeoutSec int `json:"timeout_sec"`
+}
+
+// Enabled reports whether VLM parsing is configured.
+func (v VLMConfig) Enabled() bool { return v.APIKey != "" }
+
+// Timeout returns the VLM call timeout as a duration.
+func (v VLMConfig) Timeout() time.Duration { return time.Duration(v.TimeoutSec) * time.Second }
+
 // StorageConfig tunes the document store.
 type StorageConfig struct {
 	// MaxDocuments bounds the in-memory store (oldest evicted first).
@@ -70,6 +90,7 @@ func Default() Config {
 		WriteTimeoutSec:  120,
 		ShutdownGraceSec: 10,
 		OCR:              OCRConfig{Engine: "auto", Languages: "eng"},
+		VLM:              VLMConfig{Model: "gemini-2.5-flash", TimeoutSec: 240},
 		Storage:          StorageConfig{MaxDocuments: 100},
 		Auth: AuthConfig{
 			ParseCollection: "parse_events",
@@ -119,6 +140,22 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("COGNITA_OCR_LANGUAGES"); v != "" {
 		cfg.OCR.Languages = v
+	}
+	// GEMINI_API_KEY is the conventional name; the COGNITA_-prefixed
+	// variant wins when both are set.
+	if v := os.Getenv("GEMINI_API_KEY"); v != "" {
+		cfg.VLM.APIKey = v
+	}
+	if v := os.Getenv("COGNITA_GEMINI_API_KEY"); v != "" {
+		cfg.VLM.APIKey = v
+	}
+	if v := os.Getenv("COGNITA_VLM_MODEL"); v != "" {
+		cfg.VLM.Model = v
+	}
+	if v := os.Getenv("COGNITA_VLM_TIMEOUT_SEC"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.VLM.TimeoutSec = n
+		}
 	}
 	if v := os.Getenv("COGNITA_AUTH_ENABLED"); v != "" {
 		cfg.Auth.Enabled = v == "1" || strings.EqualFold(v, "true")

@@ -26,6 +26,7 @@ type ParseEvent struct {
 	Pages      int       // page count of the result
 	OCREngine  string    // OCR engine used, if the document was OCR'd
 	Languages  string    // effective OCR language set
+	Mode       string    // parse mode used: "code" or "vlm"
 	DocumentID string    // deterministic document id
 	DurationMS int64     // wall-clock parse time in milliseconds
 	At         time.Time // when the request completed (UTC)

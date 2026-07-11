@@ -16,8 +16,10 @@ import (
 	"github.com/cognita/cognita/internal/detector"
 	"github.com/cognita/cognita/internal/ir"
 	"github.com/cognita/cognita/internal/ocr"
+	"github.com/cognita/cognita/internal/document"
 	"github.com/cognita/cognita/internal/parser"
 	"github.com/cognita/cognita/internal/render"
+	"github.com/cognita/cognita/internal/vlm"
 	"github.com/cognita/cognita/web"
 )
 
@@ -49,6 +51,47 @@ func requestLanguages(r *http.Request) (string, error) {
 	return v, nil
 }
 
+// requestMode reads the optional parse mode from the "mode" (or
+// "parse_mode") query or form field: "code" (default) or "vlm".
+func requestMode(r *http.Request) (string, error) {
+	v := r.URL.Query().Get("mode")
+	if v == "" {
+		v = r.URL.Query().Get("parse_mode")
+	}
+	if v == "" {
+		v = r.FormValue("mode")
+	}
+	if v == "" {
+		v = r.FormValue("parse_mode")
+	}
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case "", document.ModeCode, document.ModeVLM, document.ModeAuto:
+		return v, nil
+	default:
+		return "", badRequestf("invalid mode %q (expected \"code\", \"vlm\" or \"auto\")", v)
+	}
+}
+
+// requestInstructions reads the optional VLM prompt addendum from the
+// "instructions" (or "parsing_instruction") query or form field.
+func requestInstructions(r *http.Request) (string, error) {
+	v := r.URL.Query().Get("instructions")
+	if v == "" {
+		v = r.URL.Query().Get("parsing_instruction")
+	}
+	if v == "" {
+		v = r.FormValue("instructions")
+	}
+	if v == "" {
+		v = r.FormValue("parsing_instruction")
+	}
+	v = strings.TrimSpace(v)
+	if len(v) > 4000 {
+		return "", badRequestf("instructions too long (%d chars, max 4000)", len(v))
+	}
+	return v, nil
+}
+
 // recordParse writes a best-effort per-key parse audit event. It runs off the
 // request path and never affects the response.
 func (s *Server) recordParse(r *http.Request, doc *ir.Document, filename, langs string, size int, start time.Time) {
@@ -64,6 +107,7 @@ func (s *Server) recordParse(r *http.Request, doc *ir.Document, filename, langs 
 		effLangs = s.ocrLanguages
 	}
 	engine, _ := doc.Metadata.Custom["ocr_engine"].(string)
+	mode, _ := doc.Metadata.Custom["parse_mode"].(string)
 	ev := apikey.ParseEvent{
 		Key:        key,
 		Filename:   filename,
@@ -71,6 +115,7 @@ func (s *Server) recordParse(r *http.Request, doc *ir.Document, filename, langs 
 		SizeBytes:  size,
 		Pages:      len(doc.Pages),
 		OCREngine:  engine,
+		Mode:       mode,
 		Languages:  effLangs,
 		DocumentID: doc.ID,
 		DurationMS: time.Since(start).Milliseconds(),
@@ -136,11 +181,29 @@ func (s *Server) handleLanguages(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
+	vlmInfo := map[string]any{"enabled": false}
+	if e := s.manager.VLM(); e != nil {
+		vlmInfo = map[string]any{
+			"enabled":  true,
+			"provider": e.Name(),
+			"model":    e.Model(),
+			"formats":  []string{"pdf", "image"},
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"name":    "cognita",
 		"version": s.version,
 		"formats": parser.Formats(),
+		"modes":   parseModes(s.manager.VLM() != nil),
+		"vlm":     vlmInfo,
 	})
+}
+
+func parseModes(vlmEnabled bool) []string {
+	if vlmEnabled {
+		return []string{document.ModeCode, document.ModeVLM, document.ModeAuto}
+	}
+	return []string{document.ModeCode}
 }
 
 // handleParse accepts a document via multipart/form-data (field "file") or
@@ -159,8 +222,19 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	mode, err := requestMode(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	instructions, err := requestInstructions(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 
-	doc, err := s.manager.Process(ocr.WithLanguages(r.Context(), langs), data)
+	doc, err := s.manager.ProcessWith(ocr.WithLanguages(r.Context(), langs), data,
+		document.ProcessOptions{Mode: mode, LanguageHint: langs, Instructions: instructions})
 	if err != nil {
 		writeError(w, err)
 		return
@@ -337,6 +411,15 @@ func statusFor(err error) int {
 	}
 	if errors.Is(err, detector.ErrUnknownFormat) {
 		return http.StatusUnsupportedMediaType
+	}
+	// VLM mode requested but not configured on this server.
+	if errors.Is(err, vlm.ErrUnavailable) {
+		return http.StatusBadRequest
+	}
+	// The remote vision API failed; that's an upstream problem, not ours.
+	var re *vlm.RemoteError
+	if errors.As(err, &re) {
+		return http.StatusBadGateway
 	}
 	// Parse failures are the client's document, not our bug.
 	if strings.Contains(err.Error(), "parsing") {

@@ -33,6 +33,7 @@ import (
 	"github.com/cognita/cognita/internal/parser/pptx"
 	"github.com/cognita/cognita/internal/parser/xlsx"
 	"github.com/cognita/cognita/internal/storage/memory"
+	"github.com/cognita/cognita/internal/vlm/gemini"
 )
 
 const version = "0.1.0"
@@ -98,6 +99,31 @@ func main() {
 			}
 			cancel()
 		}
+	}
+
+	// VLM parse mode: enabled when a Gemini API key is configured. The
+	// deterministic pipeline stays the default; clients opt in per request
+	// with POST /v1/parse?mode=vlm.
+	if cfg.VLM.Enabled() {
+		engine, err := gemini.New(gemini.Config{
+			APIKey:  cfg.VLM.APIKey,
+			Model:   cfg.VLM.Model,
+			Timeout: cfg.VLM.Timeout(),
+		})
+		if err != nil {
+			log.Error("vlm configuration error", "error", err)
+			os.Exit(1)
+		}
+		opts = append(opts, document.WithVLM(engine))
+		log.Info("vlm parse mode enabled", "provider", engine.Name(), "model", engine.Model())
+		// A VLM parse can legitimately outlive the default write timeout;
+		// give responses room to finish.
+		if minWrite := cfg.VLM.TimeoutSec + 30; cfg.WriteTimeoutSec < minWrite {
+			cfg.WriteTimeoutSec = minWrite
+			log.Info("write timeout raised for vlm parses", "write_timeout_sec", cfg.WriteTimeoutSec)
+		}
+	} else {
+		log.Info("vlm parse mode disabled (set GEMINI_API_KEY to enable)")
 	}
 
 	// API-key authentication: when enabled, every route except GET /health

@@ -74,7 +74,10 @@
     font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  .wrap { max-width: 1060px; margin: 0 auto; padding: 28px 20px 72px; }
+  .wrap { max-width: 1480px; margin: 0 auto; padding: 28px 20px 72px; }
+  .wrap > .panel, .wrap > header, .wrap > footer { max-width: 1060px; margin-left: auto; margin-right: auto; }
+  .wrap > .panel { margin-bottom: 18px; }
+  .wrap > #results { max-width: none; }
 
   /* ---------- header ---------- */
   header { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
@@ -114,8 +117,9 @@
   }
 
   /* ---------- connection row ---------- */
-  .conn { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 18px; align-items: start; }
-  @media (max-width: 720px) { .conn { grid-template-columns: 1fr; gap: 14px; } }
+  .conn { display: grid; grid-template-columns: 1fr 1.2fr 1fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .conn { grid-template-columns: 1fr 1fr; gap: 14px; } }
+  @media (max-width: 560px) { .conn { grid-template-columns: 1fr; } }
   .field { min-width: 0; display: flex; flex-direction: column; }
   label.small {
     font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
@@ -227,7 +231,7 @@
     background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px;
     padding: 12px 14px;
   }
-  .stat b { display: block; font-size: 18px; letter-spacing: -.01em; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stat b { display: block; font-size: 18px; letter-spacing: -.01em; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .stat span { font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 
   /* ---------- tabs ---------- */
@@ -290,12 +294,34 @@
   .chunk .path { font-size: 12px; color: var(--muted); }
   .chunk pre { margin: 0; }
 
+  /* ---------- two-panel result: original document | parsed output ---------- */
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; align-items: start; }
+  @media (max-width: 1000px) { .split { grid-template-columns: 1fr; } }
+  .docpane {
+    position: sticky; top: 16px; align-self: start;
+    display: flex; flex-direction: column;
+    max-height: calc(100vh - 32px);
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  @media (max-width: 1000px) { .docpane { position: static; max-height: 60vh; } }
+  .pane-head {
+    display: flex; align-items: center; gap: 8px; flex: none;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+    font-size: 11.5px; font-weight: 600; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--muted); background: var(--panel);
+  }
+  .pane-head .count { margin-left: auto; font-weight: 600; text-transform: none; letter-spacing: 0; }
+  .docscroll { overflow-y: auto; padding: 14px; }
+  .parsepane { min-width: 0; }
+
   /* ---------- pages ---------- */
-  .pagecard { margin: 0 0 20px; }
+  .pagecard { margin: 0 0 18px; }
+  .pagecard:last-child { margin-bottom: 0; }
   .pagecard figcaption { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
   .pagecard img {
     max-width: 100%; border: 1px solid var(--border); border-radius: 10px;
-    background: #fff; box-shadow: var(--shadow);
+    background: #fff; box-shadow: var(--shadow); display: block;
   }
 
   /* ---------- JSON tree ---------- */
@@ -366,6 +392,18 @@
         </div>
         <div class="hint">OCR language for scanned/photo docs.</div>
       </div>
+      <div class="field">
+        <label class="small" for="mode">Parse mode</label>
+        <div class="selectwrap">
+          <select id="mode">
+            <option value="code">Code — deterministic</option>
+            <option value="vlm">VLM — Gemini vision</option>
+            <option value="auto">Auto — VLM when needed</option>
+          </select>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+        <div class="hint" id="mode-hint">Checking VLM availability…</div>
+      </div>
     </div>
 
     <div id="drop" role="button" tabindex="0" aria-label="Choose or drop a document">
@@ -392,6 +430,12 @@
     </div>
     <input type="file" id="file" accept=".pdf,.docx,.xlsx,.pptx,.html,.htm,.eml,.png,.jpg,.jpeg,.gif" class="hidden">
 
+    <div class="field hidden" id="instr-field" style="margin-top:14px">
+      <label class="small" for="instructions">VLM instructions (optional)</label>
+      <input type="text" id="instructions" maxlength="4000" spellcheck="false"
+             placeholder='e.g. "extract the invoice line items as a table" — sent with vlm/auto parses'>
+    </div>
+
     <div class="actions">
       <button class="btn" id="parse" disabled type="button">
         <span class="spinner" aria-hidden="true"></span><span id="parse-label">Parse document</span>
@@ -402,39 +446,49 @@
 
   <div class="panel hidden" id="results">
     <div class="stats" id="stats"></div>
-    <div class="tabs" role="tablist">
-      <button class="tab" data-view="pages" role="tab">Pages</button>
-      <button class="tab" data-view="rendered" role="tab">Markdown</button>
-      <button class="tab" data-view="markdown" role="tab">Source</button>
-      <button class="tab" data-view="text" role="tab">Plain text</button>
-      <button class="tab" data-view="metadata" role="tab">Metadata</button>
-      <button class="tab" data-view="chunks" role="tab">RAG chunks</button>
-      <button class="tab active" data-view="ir" role="tab">Document IR</button>
-      <button class="tab" data-view="raw" role="tab">Full response</button>
-    </div>
+    <div class="split">
+      <section class="docpane" aria-label="Original document">
+        <div class="pane-head">
+          Original document
+          <span class="count" id="doc-count"></span>
+        </div>
+        <div class="docscroll" id="pages-out"></div>
+      </section>
 
-    <div class="view" id="view-pages"><div id="pages-out"></div></div>
-    <div class="view" id="view-rendered"><div class="md" id="md-rendered"></div></div>
-    <div class="view" id="view-markdown">
-      <div class="toolbar"><button class="btn ghost sm" id="copy-md" type="button">Copy markdown</button></div>
-      <pre id="md-source"></pre>
-    </div>
-    <div class="view" id="view-text"><pre id="text-out"></pre></div>
-    <div class="view" id="view-metadata"><table class="kv" id="meta-table"></table></div>
-    <div class="view" id="view-chunks"><div id="chunks-out"></div></div>
-    <div class="view active" id="view-ir">
-      <div class="toolbar">
-        <button class="btn ghost sm" id="ir-expand" type="button">Expand all</button>
-        <button class="btn ghost sm" id="ir-collapse" type="button">Collapse all</button>
-      </div>
-      <div class="json" id="ir-tree"></div>
-    </div>
-    <div class="view" id="view-raw">
-      <div class="toolbar">
-        <button class="btn ghost sm" id="copy-raw" type="button">Copy JSON</button>
-        <span class="note">binary image data is shortened here for display only — Copy JSON copies the complete response</span>
-      </div>
-      <pre id="raw-out"></pre>
+      <section class="parsepane" aria-label="Parsed output">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-view="rendered" role="tab">Markdown</button>
+          <button class="tab" data-view="markdown" role="tab">Source</button>
+          <button class="tab" data-view="text" role="tab">Plain text</button>
+          <button class="tab" data-view="metadata" role="tab">Metadata</button>
+          <button class="tab" data-view="chunks" role="tab">RAG chunks</button>
+          <button class="tab" data-view="ir" role="tab">Document IR</button>
+          <button class="tab" data-view="raw" role="tab">Full response</button>
+        </div>
+
+        <div class="view active" id="view-rendered"><div class="md" id="md-rendered"></div></div>
+        <div class="view" id="view-markdown">
+          <div class="toolbar"><button class="btn ghost sm" id="copy-md" type="button">Copy markdown</button></div>
+          <pre id="md-source"></pre>
+        </div>
+        <div class="view" id="view-text"><pre id="text-out"></pre></div>
+        <div class="view" id="view-metadata"><table class="kv" id="meta-table"></table></div>
+        <div class="view" id="view-chunks"><div id="chunks-out"></div></div>
+        <div class="view" id="view-ir">
+          <div class="toolbar">
+            <button class="btn ghost sm" id="ir-expand" type="button">Expand all</button>
+            <button class="btn ghost sm" id="ir-collapse" type="button">Collapse all</button>
+          </div>
+          <div class="json" id="ir-tree"></div>
+        </div>
+        <div class="view" id="view-raw">
+          <div class="toolbar">
+            <button class="btn ghost sm" id="copy-raw" type="button">Copy JSON</button>
+            <span class="note">binary image data is shortened here for display only — Copy JSON copies the complete response</span>
+          </div>
+          <pre id="raw-out"></pre>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -467,7 +521,10 @@ $("server").value = location.origin.startsWith("http") ? location.origin : "http
 
 // Persist the API key across reloads for convenience.
 $("apikey").value = localStorage.getItem("cognita_api_key") || "";
-$("apikey").addEventListener("change", () => localStorage.setItem("cognita_api_key", $("apikey").value.trim()));
+$("apikey").addEventListener("change", () => {
+  localStorage.setItem("cognita_api_key", $("apikey").value.trim());
+  loadModes(); // VLM availability may only be visible once authorized
+});
 // ---------- OCR language dropdown ----------
 const LANG_NAMES = {
   eng: "English", tha: "Thai", deu: "German", fra: "French", spa: "Spanish",
@@ -502,8 +559,50 @@ async function loadLanguages() {
   if (saved && opts.some(o => o.v === saved)) sel.value = saved;
 }
 $("lang").addEventListener("change", () => localStorage.setItem("cognita_ocr_lang", $("lang").value));
-$("server").addEventListener("change", loadLanguages);
+
+// ---------- parse mode (code | vlm) ----------
+let vlmInfo = { enabled: false };
+async function loadModes() {
+  const sel = $("mode"), hint = $("mode-hint");
+  let unauthorized = false;
+  try {
+    const r = await fetch($("server").value.replace(/\/$/, "") + "/version", { headers: apiHeaders() });
+    if (r.ok) { const j = await r.json(); vlmInfo = j.vlm || { enabled: false }; }
+    else if (r.status === 401) unauthorized = true;
+  } catch (_) { /* offline: leave vlm marked unavailable */ }
+  const vlmOpt = sel.querySelector('option[value="vlm"]');
+  const autoOpt = sel.querySelector('option[value="auto"]');
+  if (unauthorized) {
+    vlmOpt.disabled = autoOpt.disabled = true;
+    sel.value = "code";
+    hint.textContent = "Enter your API key to detect VLM availability.";
+    syncInstructions();
+    return;
+  }
+  if (vlmInfo.enabled) {
+    vlmOpt.disabled = autoOpt.disabled = false;
+    vlmOpt.textContent = `VLM — ${vlmInfo.model || "Gemini vision"}`;
+    hint.textContent = "VLM sends PDFs/images to " + (vlmInfo.model || "Gemini") + " for visual parsing; Auto escalates scans only.";
+    const saved = localStorage.getItem("cognita_parse_mode");
+    if (saved === "vlm" || saved === "auto") sel.value = saved;
+  } else {
+    vlmOpt.disabled = autoOpt.disabled = true;
+    sel.value = "code";
+    hint.textContent = "VLM unavailable — set GEMINI_API_KEY on the server to enable it.";
+  }
+  syncInstructions();
+}
+// The instructions field only applies when the vision model can be used.
+function syncInstructions() {
+  $("instr-field").classList.toggle("hidden", $("mode").value === "code");
+}
+$("mode").addEventListener("change", () => {
+  localStorage.setItem("cognita_parse_mode", $("mode").value);
+  syncInstructions();
+});
+$("server").addEventListener("change", () => { loadLanguages(); loadModes(); });
 loadLanguages();
+loadModes();
 $("reveal").addEventListener("click", () => {
   const inp = $("apikey");
   const show = inp.type === "password";
@@ -578,16 +677,25 @@ $("ping").addEventListener("click", async () => {
 $("parse").addEventListener("click", async () => {
   if (!selectedFile) return;
   const btn = $("parse");
+  const sel = $("mode");
+  const mode = sel.options[sel.selectedIndex].disabled ? "code" : sel.value;
   btn.disabled = true; btn.classList.add("busy");
-  $("parse-label").textContent = "Parsing…";
+  $("parse-label").textContent = mode === "vlm" ? `Parsing with ${vlmInfo.model || "Gemini"}…` : "Parsing…";
   $("timing").textContent = "";
   const form = new FormData();
   form.append("file", selectedFile);
+  const params = new URLSearchParams();
   const lang = $("lang").value.trim();
-  const langQuery = lang ? ("?language=" + encodeURIComponent(lang)) : "";
+  if (lang) params.set("language", lang);
+  if (mode !== "code") {
+    params.set("mode", mode);
+    const instr = $("instructions").value.trim();
+    if (instr) params.set("instructions", instr);
+  }
+  const query = params.toString() ? "?" + params.toString() : "";
   const t0 = performance.now();
   try {
-    const r = await fetch($("server").value.replace(/\/$/, "") + "/v1/parse" + langQuery, { method: "POST", body: form, headers: apiHeaders() });
+    const r = await fetch($("server").value.replace(/\/$/, "") + "/v1/parse" + query, { method: "POST", body: form, headers: apiHeaders() });
     const ms = Math.round(performance.now() - t0);
     const j = await r.json();
     if (!r.ok) {
@@ -598,8 +706,15 @@ $("parse").addEventListener("click", async () => {
     lastResponse = j;
     chunksLoadedFor = null;
     lastMs = ms;
-    const engine = j.metadata && j.metadata.custom && j.metadata.custom.ocr_engine;
-    setStatus(engine ? `parsed via OCR (${engine})` : "parsed", "ok");
+    const custom = (j.metadata && j.metadata.custom) || {};
+    if (custom.parse_mode === "vlm") {
+      let msg = `parsed via VLM (${custom.vlm_model || "gemini"})`;
+      if (custom.parse_mode_requested === "auto") msg += " · auto-escalated";
+      if (custom.vlm_truncated) msg += " — output truncated at the token limit";
+      setStatus(msg, custom.vlm_truncated ? "err" : "ok");
+    } else {
+      setStatus(custom.ocr_engine ? `parsed via OCR (${custom.ocr_engine})` : "parsed", "ok");
+    }
     showResults(j);
   } catch (e) {
     setStatus("request failed: " + e.message, "err");
@@ -679,11 +794,16 @@ function countBlocks(blocks) {
 function showResults(j) {
   $("results").classList.remove("hidden");
   const doc = j.document || {};
+  const custom = (j.metadata && j.metadata.custom) || {};
   let blocks = 0;
   for (const p of doc.pages || []) blocks += countBlocks(p.blocks);
   $("stats").innerHTML = "";
+  const modeLabel = custom.parse_mode === "vlm"
+    ? "VLM · " + (custom.vlm_model || "gemini")
+    : "Code engine";
   const stats = [
     [doc.source_format ? doc.source_format.toUpperCase() : "?", "Format"],
+    [modeLabel, "Parse mode"],
     [(doc.pages || []).length, "Pages"],
     [blocks, "Blocks"],
     [lastMs + " ms", "Parse time"],
@@ -708,13 +828,14 @@ function showResults(j) {
   $("results").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-// renderPages shows one actual image per page (original scan or rendered
-// preview).
+// renderPages fills the left panel with one actual image per page (original
+// scan or rendered preview).
 function renderPages(pages) {
   const out = $("pages-out");
   out.innerHTML = "";
+  $("doc-count").textContent = pages.length ? `${pages.length} page${pages.length > 1 ? "s" : ""}` : "";
   if (!pages.length) {
-    out.innerHTML = '<p style="color:var(--muted)">no page images in response</p>';
+    out.innerHTML = '<p style="color:var(--muted);margin:6px 4px">no page images in response</p>';
     return;
   }
   for (const p of pages) {
