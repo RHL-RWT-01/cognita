@@ -51,7 +51,12 @@ func (s *Server) handleChunk(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	doc, err := s.manager.Process(ocr.WithLanguages(r.Context(), langs), data)
+	popts, err := parseOptions(r, langs)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	doc, err := s.manager.ProcessWith(ocr.WithLanguages(r.Context(), langs), data, popts)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -74,7 +79,12 @@ func (s *Server) handleStoreDocument(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	doc, err := s.manager.Process(ocr.WithLanguages(r.Context(), langs), data)
+	popts, err := parseOptions(r, langs)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	doc, err := s.manager.ProcessWith(ocr.WithLanguages(r.Context(), langs), data, popts)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -108,6 +108,7 @@ func main() {
 		engine, err := gemini.New(gemini.Config{
 			APIKey:  cfg.VLM.APIKey,
 			Model:   cfg.VLM.Model,
+			BaseURL: cfg.VLM.BaseURL,
 			Timeout: cfg.VLM.Timeout(),
 		})
 		if err != nil {

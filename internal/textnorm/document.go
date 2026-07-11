@@ -34,10 +34,25 @@ func normalizeBlock(b *ir.Block) {
 	case b.Type == ir.Code:
 		b.Text = CleanCode(b.Text)
 	case len(b.Spans) > 0:
+		// Clean trims whitespace at a span's start as if it began a line,
+		// but between spans that whitespace is a real word separator
+		// ("...the " + "bold" + " rest"): carry it over as a single space.
 		var sb strings.Builder
+		pendingSep := false
 		for i := range b.Spans {
-			b.Spans[i].Text = Clean(b.Spans[i].Text)
-			sb.WriteString(b.Spans[i].Text)
+			raw := b.Spans[i].Text
+			cleaned := Clean(raw)
+			if cleaned == "" {
+				pendingSep = pendingSep || raw != ""
+				b.Spans[i].Text = ""
+				continue
+			}
+			if sb.Len() > 0 && (pendingSep || startsWithSpace(raw)) && !endsWithSpace(sb.String()) {
+				cleaned = " " + cleaned
+			}
+			pendingSep = false
+			b.Spans[i].Text = cleaned
+			sb.WriteString(cleaned)
 		}
 		b.Text = sb.String()
 	default:
@@ -61,4 +76,25 @@ func normalizeBlock(b *ir.Block) {
 // collapse trims and single-spaces a short metadata string.
 func collapse(s string) string {
 	return strings.TrimSpace(s)
+}
+
+// startsWithSpace reports whether s begins with horizontal whitespace
+// (including the exotic spaces Clean folds).
+func startsWithSpace(s string) bool {
+	for _, r := range s {
+		return r == ' ' || r == '\t' || spaceLike(r)
+	}
+	return false
+}
+
+// endsWithSpace reports whether s ends in whitespace.
+func endsWithSpace(s string) bool {
+	if s == "" {
+		return false
+	}
+	switch s[len(s)-1] {
+	case ' ', '\t', '\n':
+		return true
+	}
+	return false
 }

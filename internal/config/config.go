@@ -65,6 +65,9 @@ type VLMConfig struct {
 	APIKey string `json:"api_key"`
 	// Model is the Gemini model id (default "gemini-2.5-flash").
 	Model string `json:"model"`
+	// BaseURL overrides the Gemini API endpoint (proxies, regional
+	// endpoints, tests). Empty means the public API.
+	BaseURL string `json:"base_url"`
 	// TimeoutSec bounds one VLM parse call, uploads included (default 240).
 	TimeoutSec int `json:"timeout_sec"`
 }
@@ -151,6 +154,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("COGNITA_VLM_MODEL"); v != "" {
 		cfg.VLM.Model = v
+	}
+	if v := os.Getenv("COGNITA_VLM_BASE_URL"); v != "" {
+		cfg.VLM.BaseURL = v
 	}
 	if v := os.Getenv("COGNITA_VLM_TIMEOUT_SEC"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {

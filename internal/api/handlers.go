@@ -92,6 +92,20 @@ func requestInstructions(r *http.Request) (string, error) {
 	return v, nil
 }
 
+// parseOptions assembles the ProcessOptions for an upload-parsing request
+// from its mode, language and instructions fields.
+func parseOptions(r *http.Request, langs string) (document.ProcessOptions, error) {
+	mode, err := requestMode(r)
+	if err != nil {
+		return document.ProcessOptions{}, err
+	}
+	instructions, err := requestInstructions(r)
+	if err != nil {
+		return document.ProcessOptions{}, err
+	}
+	return document.ProcessOptions{Mode: mode, LanguageHint: langs, Instructions: instructions}, nil
+}
+
 // recordParse writes a best-effort per-key parse audit event. It runs off the
 // request path and never affects the response.
 func (s *Server) recordParse(r *http.Request, doc *ir.Document, filename, langs string, size int, start time.Time) {
@@ -222,19 +236,13 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	mode, err := requestMode(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	instructions, err := requestInstructions(r)
+	popts, err := parseOptions(r, langs)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 
-	doc, err := s.manager.ProcessWith(ocr.WithLanguages(r.Context(), langs), data,
-		document.ProcessOptions{Mode: mode, LanguageHint: langs, Instructions: instructions})
+	doc, err := s.manager.ProcessWith(ocr.WithLanguages(r.Context(), langs), data, popts)
 	if err != nil {
 		writeError(w, err)
 		return
