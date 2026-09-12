@@ -39,6 +39,7 @@ type Manager struct {
 	layout *layout.Engine
 	stages []Stage
 	vlm    vlm.Engine
+	cache  Cache
 }
 
 // Option configures a Manager.
@@ -52,6 +53,25 @@ func WithStages(stages ...Stage) Option {
 // WithVLM enables the vision-model parse mode using the given engine.
 func WithVLM(e vlm.Engine) Option {
 	return func(m *Manager) { m.vlm = e }
+}
+
+// WithCache enables caching of deterministic (code-pipeline) parse results.
+func WithCache(c Cache) Option {
+	return func(m *Manager) { m.cache = c }
+}
+
+// Cached returns a previously parsed result for these inputs without
+// parsing, when caching is enabled and the request targets the deterministic
+// code pipeline. Callers use it to serve repeat parses instantly and without
+// consuming compute or quota.
+func (m *Manager) Cached(data []byte, opts ProcessOptions) (*ir.Document, bool) {
+	if m.cache == nil || len(data) == 0 {
+		return nil, false
+	}
+	if opts.Mode != "" && opts.Mode != ModeCode {
+		return nil, false
+	}
+	return m.cache.Get(cacheKey(data, opts.LanguageHint))
 }
 
 // VLM returns the configured vision engine, or nil when VLM mode is off.
@@ -149,6 +169,21 @@ func (m *Manager) ProcessWith(ctx context.Context, data []byte, opts ProcessOpti
 		}
 		m.finalize(doc, format, data, ModeCode)
 		setCustom(doc, "parse_mode_requested", ModeAuto)
+		return doc, nil
+	}
+
+	// Deterministic code pipeline — cacheable by content + language.
+	if m.cache != nil {
+		key := cacheKey(data, opts.LanguageHint)
+		if doc, ok := m.cache.Get(key); ok {
+			return doc, nil
+		}
+		doc, err := m.processCode(ctx, data, format, true)
+		if err != nil {
+			return nil, err
+		}
+		m.finalize(doc, format, data, ModeCode)
+		m.cache.Put(key, doc)
 		return doc, nil
 	}
 

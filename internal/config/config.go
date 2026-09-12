@@ -22,6 +22,9 @@ type Config struct {
 	WriteTimeoutSec int `json:"write_timeout_sec"`
 	// ShutdownGraceSec is how long to wait for in-flight requests on shutdown.
 	ShutdownGraceSec int `json:"shutdown_grace_sec"`
+	// ParseCacheSize caps the number of deterministic parse results cached in
+	// memory. 0 disables the cache. Env: COGNITA_PARSE_CACHE_SIZE.
+	ParseCacheSize int `json:"parse_cache_size"`
 	// OCR configures text recognition for scanned pages and images.
 	OCR OCRConfig `json:"ocr"`
 	// VLM configures the optional vision-model parse mode (mode=vlm).
@@ -96,6 +99,7 @@ func Default() Config {
 		ReadTimeoutSec:   60,
 		WriteTimeoutSec:  120,
 		ShutdownGraceSec: 10,
+		ParseCacheSize:   256,
 		OCR:              OCRConfig{Engine: "auto", Languages: "eng"},
 		VLM:              VLMConfig{Model: "gemini-2.5-flash", TimeoutSec: 240},
 		Storage:          StorageConfig{MaxDocuments: 100},
@@ -133,6 +137,11 @@ func Load(path string) (Config, error) {
 func applyEnv(cfg *Config) {
 	if v := os.Getenv("COGNITA_ADDR"); v != "" {
 		cfg.Addr = v
+	}
+	if v := os.Getenv("COGNITA_PARSE_CACHE_SIZE"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			cfg.ParseCacheSize = n
+		}
 	}
 	if v := os.Getenv("COGNITA_MAX_UPLOAD_MB"); v != "" {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {

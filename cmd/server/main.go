@@ -90,6 +90,10 @@ func main() {
 		os.Exit(1)
 	}
 	var opts []document.Option
+	if cache := document.NewLRUCache(cfg.ParseCacheSize); cache != nil {
+		opts = append(opts, document.WithCache(cache))
+		log.Info("parse cache enabled", "capacity", cfg.ParseCacheSize)
+	}
 	var ocrLanguages []string
 	if engine != nil {
 		log.Info("ocr enabled", "engine", engine.Name())
