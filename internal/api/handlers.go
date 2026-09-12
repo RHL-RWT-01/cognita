@@ -14,9 +14,9 @@ import (
 
 	"github.com/cognita/cognita/internal/apikey"
 	"github.com/cognita/cognita/internal/detector"
+	"github.com/cognita/cognita/internal/document"
 	"github.com/cognita/cognita/internal/ir"
 	"github.com/cognita/cognita/internal/ocr"
-	"github.com/cognita/cognita/internal/document"
 	"github.com/cognita/cognita/internal/parser"
 	"github.com/cognita/cognita/internal/render"
 	"github.com/cognita/cognita/internal/vlm"
@@ -240,6 +240,16 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+
+	// Per-user daily parse limit (no-op for operator keys / when accounts are
+	// disabled). Checked before the expensive parse.
+	if used, limit, limited := s.dailyLimitStatus(r); limit > 0 {
+		setRateLimitHeaders(w, used, limit)
+		if limited {
+			writeError(w, rateLimitError(limit))
+			return
+		}
 	}
 
 	doc, err := s.manager.ProcessWith(ocr.WithLanguages(r.Context(), langs), data, popts)

@@ -15,12 +15,15 @@ import (
 	"github.com/cognita/cognita/internal/apikey"
 )
 
-// Store validates and issues API keys against a MongoDB collection, and
-// records per-key parse metadata in a companion collection.
+// Store validates and issues API keys against a MongoDB collection, records
+// per-key parse metadata in a companion collection, and backs user accounts,
+// sessions and self-service key issuance (see account.go).
 type Store struct {
-	client    *mongo.Client
-	coll      *mongo.Collection
-	parseColl *mongo.Collection
+	client      *mongo.Client
+	coll        *mongo.Collection
+	parseColl   *mongo.Collection
+	userColl    *mongo.Collection
+	sessionColl *mongo.Collection
 }
 
 // Config configures a Store.
@@ -30,6 +33,10 @@ type Config struct {
 	Collection string
 	// ParseCollection stores parse audit events (default: parse_events).
 	ParseCollection string
+	// UserCollection stores account documents (default: users).
+	UserCollection string
+	// SessionCollection stores session tokens (default: sessions).
+	SessionCollection string
 }
 
 func (c Config) withDefaults() Config {
@@ -44,6 +51,12 @@ func (c Config) withDefaults() Config {
 	}
 	if c.ParseCollection == "" {
 		c.ParseCollection = "parse_events"
+	}
+	if c.UserCollection == "" {
+		c.UserCollection = "users"
+	}
+	if c.SessionCollection == "" {
+		c.SessionCollection = "sessions"
 	}
 	return c
 }
@@ -64,18 +77,29 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 	}
 	db := client.Database(cfg.Database)
 	return &Store{
-		client:    client,
-		coll:      db.Collection(cfg.Collection),
-		parseColl: db.Collection(cfg.ParseCollection),
+		client:      client,
+		coll:        db.Collection(cfg.Collection),
+		parseColl:   db.Collection(cfg.ParseCollection),
+		userColl:    db.Collection(cfg.UserCollection),
+		sessionColl: db.Collection(cfg.SessionCollection),
 	}, nil
 }
 
-// Valid reports whether the key exists in the collection.
+// Valid reports whether the key is authorized: a live key matching either a
+// legacy plaintext "key" (operator keys) or a hashed user key ("key_hash"),
+// excluding revoked keys.
 func (s *Store) Valid(ctx context.Context, key string) (bool, error) {
 	if key == "" {
 		return false, nil
 	}
-	n, err := s.coll.CountDocuments(ctx, bson.M{"key": key}, options.Count().SetLimit(1))
+	filter := bson.M{
+		"$or": bson.A{
+			bson.M{"key": key},
+			bson.M{"key_hash": hashSecret(key)},
+		},
+		"revoked": bson.M{"$ne": true},
+	}
+	n, err := s.coll.CountDocuments(ctx, filter, options.Count().SetLimit(1))
 	if err != nil {
 		return false, fmt.Errorf("mongostore: lookup: %w", err)
 	}
@@ -114,11 +138,16 @@ func (s *Store) RecordParse(ctx context.Context, ev apikey.ParseEvent) error {
 		"at":          ev.At,
 	}
 	var keyDoc struct {
-		Label string `bson:"label"`
+		Label  string `bson:"label"`
+		UserID string `bson:"user_id"`
 	}
-	if err := s.coll.FindOne(ctx, bson.M{"key": ev.Key},
-		options.FindOne().SetProjection(bson.M{"label": 1})).Decode(&keyDoc); err == nil {
+	keyFilter := bson.M{"$or": bson.A{bson.M{"key": ev.Key}, bson.M{"key_hash": hashSecret(ev.Key)}}}
+	if err := s.coll.FindOne(ctx, keyFilter,
+		options.FindOne().SetProjection(bson.M{"label": 1, "user_id": 1})).Decode(&keyDoc); err == nil {
 		doc["label"] = keyDoc.Label
+		if keyDoc.UserID != "" {
+			doc["user_id"] = keyDoc.UserID
+		}
 	}
 	if _, err := s.parseColl.InsertOne(ctx, doc); err != nil {
 		return fmt.Errorf("mongostore: record parse: %w", err)

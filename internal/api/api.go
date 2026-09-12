@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/cognita/cognita/internal/account"
 	"github.com/cognita/cognita/internal/apikey"
 	"github.com/cognita/cognita/internal/document"
 	"github.com/cognita/cognita/internal/exporter"
@@ -29,6 +30,7 @@ type Server struct {
 	store        storage.Store
 	auth         apikey.Validator
 	recorder     apikey.EventRecorder
+	account      *account.Service
 	ocrLanguages string
 	ocrAvailable []string
 	maxUpload    int64
@@ -51,6 +53,9 @@ type Options struct {
 	// ParseRecorder, when non-nil, records per-key parse metadata for each
 	// parse/store request. Recording is best-effort and never fails a request.
 	ParseRecorder apikey.EventRecorder
+	// Accounts, when non-nil, enables user accounts, self-service API keys,
+	// and the per-user daily parse limit.
+	Accounts *account.Service
 	// OCRLanguages is the server's default OCR language set, recorded on parse
 	// events when a request does not override it.
 	OCRLanguages string
@@ -79,6 +84,7 @@ func NewServer(m *document.Manager, opts Options) *Server {
 		store:        opts.Store,
 		auth:         opts.KeyValidator,
 		recorder:     opts.ParseRecorder,
+		account:      opts.Accounts,
 		ocrLanguages: opts.OCRLanguages,
 		ocrAvailable: opts.AvailableLanguages,
 		maxUpload:    opts.MaxUploadBytes,
@@ -107,6 +113,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/documents/{id}/export", s.handleExportDocument)
 	mux.HandleFunc("GET /v1/documents/{id}/chunks", s.handleChunkDocument)
 	mux.HandleFunc("GET /v1/documents/{id}/pages/{page}/image", s.handlePageImage)
+	// Account, session and self-service key routes (session-authenticated;
+	// exempt from the API-key middleware — see authExempt).
+	mux.HandleFunc("POST /v1/auth/signup", s.handleSignup)
+	mux.HandleFunc("POST /v1/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /v1/auth/logout", s.handleLogout)
+	mux.HandleFunc("GET /v1/me", s.handleMe)
+	mux.HandleFunc("POST /v1/keys", s.handleCreateKey)
+	mux.HandleFunc("GET /v1/keys", s.handleListKeys)
+	mux.HandleFunc("DELETE /v1/keys/{id}", s.handleRevokeKey)
+	mux.HandleFunc("GET /v1/usage", s.handleUsage)
 	mux.HandleFunc("GET /{$}", s.handleConsole)
 	mux.HandleFunc("GET /logo.png", s.handleLogo)
 	// Order: recover → log → CORS (answers preflight) → auth → routes.

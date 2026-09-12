@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cognita/cognita/internal/account"
 	"github.com/cognita/cognita/internal/api"
 	"github.com/cognita/cognita/internal/apikey"
 	"github.com/cognita/cognita/internal/apikey/mongostore"
@@ -131,6 +132,7 @@ func main() {
 	// and GET / requires a key present in the MongoDB api_keys collection.
 	var keyValidator apikey.Validator
 	var parseRecorder apikey.EventRecorder
+	var accounts *account.Service
 	if cfg.Auth.Enabled {
 		startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		store, err := mongostore.Open(startupCtx, mongostore.Config{
@@ -147,6 +149,12 @@ func main() {
 		defer store.Close(context.Background())
 		keyValidator = store
 		parseRecorder = store // records per-key parse metadata in parse_events
+		accounts = account.New(store)
+		idxCtx, idxCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if err := store.EnsureIndexes(idxCtx); err != nil {
+			log.Warn("could not ensure account indexes (continuing)", "error", err)
+		}
+		idxCancel()
 		log.Info("api-key authentication enabled", "mongo_db", cfg.Auth.MongoDB, "collection", cfg.Auth.Collection, "parse_collection", cfg.Auth.ParseCollection)
 	} else {
 		log.Warn("api-key authentication is DISABLED; all routes are open")
@@ -159,6 +167,7 @@ func main() {
 		Store:              memory.New(cfg.Storage.MaxDocuments),
 		KeyValidator:       keyValidator,
 		ParseRecorder:      parseRecorder,
+		Accounts:           accounts,
 		OCRLanguages:       cfg.OCR.Languages,
 		AvailableLanguages: ocrLanguages,
 	})

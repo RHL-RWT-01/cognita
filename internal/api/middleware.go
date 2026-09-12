@@ -61,9 +61,15 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 // check, the browser test console served at the root, and its logo (the
 // browser fetches the favicon without custom headers).
 func authExempt(r *http.Request) bool {
+	p := r.URL.Path
+	// Account/session/key routes authenticate with a session token in their
+	// own handlers, so they bypass the API-key middleware.
+	if strings.HasPrefix(p, "/v1/auth/") || p == "/v1/me" || p == "/v1/usage" ||
+		p == "/v1/keys" || strings.HasPrefix(p, "/v1/keys/") {
+		return true
+	}
 	return r.Method == http.MethodGet &&
-		(r.URL.Path == "/health" || r.URL.Path == "/" || r.URL.Path == "/logo.png" ||
-			r.URL.Path == "/v1/ocr/languages")
+		(p == "/health" || p == "/" || p == "/logo.png" || p == "/v1/ocr/languages")
 }
 
 // withAuth enforces API-key authentication on every route except the
