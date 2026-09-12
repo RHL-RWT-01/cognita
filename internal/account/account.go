@@ -64,9 +64,10 @@ type Key struct {
 
 // Store is the persistence contract backing the account service.
 type Store interface {
-	CreateUser(ctx context.Context, email, passwordHash string) (User, error) // ErrEmailTaken on duplicate
-	UserByEmail(ctx context.Context, email string) (User, string, error)      // returns user + password hash; ErrNotFound
-	UserByID(ctx context.Context, id string) (User, error)                    // ErrNotFound
+	CreateUser(ctx context.Context, email, passwordHash string) (User, error)       // ErrEmailTaken on duplicate
+	CreateOAuthUser(ctx context.Context, email, provider, sub string) (User, error) // passwordless account; ErrEmailTaken on duplicate
+	UserByEmail(ctx context.Context, email string) (User, string, error)            // returns user + password hash; ErrNotFound
+	UserByID(ctx context.Context, id string) (User, error)                          // ErrNotFound
 
 	CreateSession(ctx context.Context, tokenHash, userID string, expires time.Time) error
 	UserIDBySession(ctx context.Context, tokenHash string) (string, error) // ErrNotFound if missing/expired
@@ -133,6 +134,27 @@ func (s *Service) Login(ctx context.Context, email, password string) (User, stri
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
 		return User{}, "", ErrInvalidCredentials
+	}
+	token, err := s.startSession(ctx, u.ID)
+	return u, token, err
+}
+
+// UpsertOAuthUser logs in (or creates) a passwordless account for a verified
+// third-party identity (e.g. Google) and starts a session. The caller is
+// responsible for verifying the identity before calling this.
+func (s *Service) UpsertOAuthUser(ctx context.Context, email, provider, sub string) (User, string, error) {
+	email = normalizeEmail(email)
+	if !validEmail(email) {
+		return User{}, "", ErrInvalidEmail
+	}
+	u, _, err := s.store.UserByEmail(ctx, email)
+	if errors.Is(err, ErrNotFound) {
+		u, err = s.store.CreateOAuthUser(ctx, email, provider, sub)
+		if err != nil {
+			return User{}, "", err
+		}
+	} else if err != nil {
+		return User{}, "", err
 	}
 	token, err := s.startSession(ctx, u.ID)
 	return u, token, err

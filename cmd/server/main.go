@@ -168,6 +168,7 @@ func main() {
 		KeyValidator:       keyValidator,
 		ParseRecorder:      parseRecorder,
 		Accounts:           accounts,
+		OAuthBridgeSecret:  cfg.Auth.OAuthBridgeSecret,
 		OCRLanguages:       cfg.OCR.Languages,
 		AvailableLanguages: ocrLanguages,
 	})

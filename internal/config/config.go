@@ -44,6 +44,10 @@ type AuthConfig struct {
 	Collection string `json:"collection"`
 	// ParseCollection stores per-key parse audit events (default: parse_events).
 	ParseCollection string `json:"parse_collection"`
+	// OAuthBridgeSecret authorizes the trusted frontend to mint sessions for
+	// verified third-party (e.g. Google) identities via POST /v1/auth/google.
+	// Empty disables that endpoint. Set with COGNITA_OAUTH_BRIDGE_SECRET.
+	OAuthBridgeSecret string `json:"oauth_bridge_secret"`
 }
 
 // OCRConfig selects and tunes the OCR engine.
@@ -177,6 +181,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("COGNITA_MONGO_PARSE_COLLECTION"); v != "" {
 		cfg.Auth.ParseCollection = v
+	}
+	if v := os.Getenv("COGNITA_OAUTH_BRIDGE_SECRET"); v != "" {
+		cfg.Auth.OAuthBridgeSecret = v
 	}
 }
 

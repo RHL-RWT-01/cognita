@@ -56,6 +56,19 @@ func (f *fakeStore) CreateUser(_ context.Context, email, hash string) (User, err
 	return u, nil
 }
 
+func (f *fakeStore) CreateOAuthUser(_ context.Context, email, _, _ string) (User, error) {
+	if _, ok := f.usersByEmail[email]; ok {
+		return User{}, ErrEmailTaken
+	}
+	u := User{ID: f.id(), Email: email, CreatedAt: time.Now().UTC()}
+	f.usersByEmail[email] = struct {
+		user User
+		hash string
+	}{u, ""}
+	f.usersByID[u.ID] = u
+	return u, nil
+}
+
 func (f *fakeStore) UserByEmail(_ context.Context, email string) (User, string, error) {
 	rec, ok := f.usersByEmail[email]
 	if !ok {

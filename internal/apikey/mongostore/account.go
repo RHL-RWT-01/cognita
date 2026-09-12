@@ -84,6 +84,25 @@ func (s *Store) CreateUser(ctx context.Context, email, passwordHash string) (acc
 	return account.User{ID: id.Hex(), Email: email, CreatedAt: now}, nil
 }
 
+func (s *Store) CreateOAuthUser(ctx context.Context, email, provider, sub string) (account.User, error) {
+	now := time.Now().UTC()
+	res, err := s.userColl.InsertOne(ctx, bson.M{
+		"email":          email,
+		"password_hash":  "",
+		"oauth_provider": provider,
+		"oauth_sub":      sub,
+		"created_at":     now,
+	})
+	if err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return account.User{}, account.ErrEmailTaken
+		}
+		return account.User{}, fmt.Errorf("mongostore: create oauth user: %w", err)
+	}
+	id, _ := res.InsertedID.(primitive.ObjectID)
+	return account.User{ID: id.Hex(), Email: email, CreatedAt: now}, nil
+}
+
 func (s *Store) UserByEmail(ctx context.Context, email string) (account.User, string, error) {
 	var d userDoc
 	err := s.userColl.FindOne(ctx, bson.M{"email": email}).Decode(&d)

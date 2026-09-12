@@ -31,6 +31,7 @@ type Server struct {
 	auth         apikey.Validator
 	recorder     apikey.EventRecorder
 	account      *account.Service
+	oauthBridge  string
 	ocrLanguages string
 	ocrAvailable []string
 	maxUpload    int64
@@ -56,6 +57,9 @@ type Options struct {
 	// Accounts, when non-nil, enables user accounts, self-service API keys,
 	// and the per-user daily parse limit.
 	Accounts *account.Service
+	// OAuthBridgeSecret, when set, enables POST /v1/auth/google for the
+	// trusted frontend to log in verified Google identities.
+	OAuthBridgeSecret string
 	// OCRLanguages is the server's default OCR language set, recorded on parse
 	// events when a request does not override it.
 	OCRLanguages string
@@ -85,6 +89,7 @@ func NewServer(m *document.Manager, opts Options) *Server {
 		auth:         opts.KeyValidator,
 		recorder:     opts.ParseRecorder,
 		account:      opts.Accounts,
+		oauthBridge:  opts.OAuthBridgeSecret,
 		ocrLanguages: opts.OCRLanguages,
 		ocrAvailable: opts.AvailableLanguages,
 		maxUpload:    opts.MaxUploadBytes,
@@ -117,6 +122,7 @@ func (s *Server) Handler() http.Handler {
 	// exempt from the API-key middleware — see authExempt).
 	mux.HandleFunc("POST /v1/auth/signup", s.handleSignup)
 	mux.HandleFunc("POST /v1/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /v1/auth/google", s.handleGoogleAuth)
 	mux.HandleFunc("POST /v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /v1/me", s.handleMe)
 	mux.HandleFunc("POST /v1/keys", s.handleCreateKey)

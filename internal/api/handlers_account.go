@@ -5,6 +5,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -77,6 +78,41 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, token, err := s.account.Login(r.Context(), c.Email, c.Password)
+	if err != nil {
+		writeAccountError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, authResponse{User: user, SessionToken: token})
+}
+
+type googleAuthRequest struct {
+	Email string `json:"email"`
+	Sub   string `json:"sub"`
+	Name  string `json:"name"`
+}
+
+// handleGoogleAuth logs in (or creates) a user for a Google identity that the
+// trusted frontend has already verified. It is authorized by a shared bridge
+// secret, not a session or API key.
+func (s *Server) handleGoogleAuth(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	if s.oauthBridge == "" {
+		writeError(w, &apiError{status: http.StatusNotFound, message: "google sign-in is not enabled on this server"})
+		return
+	}
+	provided := r.Header.Get("X-OAuth-Bridge")
+	if subtle.ConstantTimeCompare([]byte(provided), []byte(s.oauthBridge)) != 1 {
+		writeError(w, &apiError{status: http.StatusUnauthorized, message: "unauthorized"})
+		return
+	}
+	var req googleAuthRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, badRequestf("invalid JSON body"))
+		return
+	}
+	user, token, err := s.account.UpsertOAuthUser(r.Context(), req.Email, "google", req.Sub)
 	if err != nil {
 		writeAccountError(w, err)
 		return
