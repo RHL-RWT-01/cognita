@@ -137,16 +137,21 @@ func (s *Store) RecordParse(ctx context.Context, ev apikey.ParseEvent) error {
 		"duration_ms": ev.DurationMS,
 		"at":          ev.At,
 	}
-	var keyDoc struct {
-		Label  string `bson:"label"`
-		UserID string `bson:"user_id"`
+	if ev.UserID != "" {
+		doc["user_id"] = ev.UserID
 	}
-	keyFilter := bson.M{"$or": bson.A{bson.M{"key": ev.Key}, bson.M{"key_hash": hashSecret(ev.Key)}}}
-	if err := s.coll.FindOne(ctx, keyFilter,
-		options.FindOne().SetProjection(bson.M{"label": 1, "user_id": 1})).Decode(&keyDoc); err == nil {
-		doc["label"] = keyDoc.Label
-		if keyDoc.UserID != "" {
-			doc["user_id"] = keyDoc.UserID
+	if ev.Key != "" {
+		var keyDoc struct {
+			Label  string `bson:"label"`
+			UserID string `bson:"user_id"`
+		}
+		keyFilter := bson.M{"$or": bson.A{bson.M{"key": ev.Key}, bson.M{"key_hash": hashSecret(ev.Key)}}}
+		if err := s.coll.FindOne(ctx, keyFilter,
+			options.FindOne().SetProjection(bson.M{"label": 1, "user_id": 1})).Decode(&keyDoc); err == nil {
+			doc["label"] = keyDoc.Label
+			if keyDoc.UserID != "" && ev.UserID == "" {
+				doc["user_id"] = keyDoc.UserID
+			}
 		}
 	}
 	if _, err := s.parseColl.InsertOne(ctx, doc); err != nil {

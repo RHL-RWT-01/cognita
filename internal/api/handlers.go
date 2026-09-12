@@ -113,7 +113,8 @@ func (s *Server) recordParse(r *http.Request, doc *ir.Document, filename, langs 
 		return
 	}
 	key := apiKeyFromContext(r.Context())
-	if key == "" {
+	userID := userIDFromContext(r.Context())
+	if key == "" && userID == "" {
 		return
 	}
 	effLangs := langs
@@ -124,6 +125,7 @@ func (s *Server) recordParse(r *http.Request, doc *ir.Document, filename, langs 
 	mode, _ := doc.Metadata.Custom["parse_mode"].(string)
 	ev := apikey.ParseEvent{
 		Key:        key,
+		UserID:     userID,
 		Filename:   filename,
 		Format:     string(doc.SourceFormat),
 		SizeBytes:  size,

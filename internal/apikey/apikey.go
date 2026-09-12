@@ -19,7 +19,8 @@ type Validator interface {
 // ParseEvent is the audit record written for one parse request, associated
 // with the API key that made it.
 type ParseEvent struct {
-	Key        string    // the API key that made the request
+	Key        string    // the API key that made the request (empty for session auth)
+	UserID     string    // owning user id, when known (session auth or a user key)
 	Filename   string    // uploaded filename, if any
 	Format     string    // detected source format (pdf, docx, ...)
 	SizeBytes  int       // uploaded document size

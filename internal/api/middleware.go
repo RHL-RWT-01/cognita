@@ -16,6 +16,15 @@ func apiKeyFromContext(ctx context.Context) string {
 	return k
 }
 
+// userCtxKey carries the authenticated user id (session auth) down to
+// handlers for per-user rate limiting and audit attribution.
+type userCtxKey struct{}
+
+func userIDFromContext(ctx context.Context) string {
+	id, _ := ctx.Value(userCtxKey{}).(string)
+	return id
+}
+
 // statusRecorder captures the response status for logging.
 type statusRecorder struct {
 	http.ResponseWriter
@@ -77,27 +86,44 @@ func authExempt(r *http.Request) bool {
 // deployments without an auth backend (and the test suite) stay open.
 func (s *Server) withAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.auth == nil || authExempt(r) {
+		if authExempt(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		key := apiKeyFromRequest(r)
-		if key == "" {
-			writeError(w, &apiError{status: http.StatusUnauthorized, message: "missing API key"})
+		if s.auth == nil {
+			// Authentication disabled entirely; all routes are open.
+			next.ServeHTTP(w, r)
 			return
 		}
-		ok, err := s.auth.Valid(r.Context(), key)
-		if err != nil {
-			s.log.Error("api key validation failed", "error", err)
-			writeError(w, &apiError{status: http.StatusServiceUnavailable, message: "authentication backend unavailable"})
+
+		// 1) API key (external callers and the console).
+		if key := apiKeyFromRequest(r); key != "" {
+			ok, err := s.auth.Valid(r.Context(), key)
+			if err != nil {
+				s.log.Error("api key validation failed", "error", err)
+				writeError(w, &apiError{status: http.StatusServiceUnavailable, message: "authentication backend unavailable"})
+				return
+			}
+			if !ok {
+				writeError(w, &apiError{status: http.StatusUnauthorized, message: "invalid API key"})
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), keyCtxKey{}, key)))
 			return
 		}
-		if !ok {
-			writeError(w, &apiError{status: http.StatusUnauthorized, message: "invalid API key"})
-			return
+
+		// 2) Session token (signed-in UI users, e.g. the playground). The
+		// request is attributed to the user for rate limiting and auditing.
+		if s.account != nil {
+			if tok := sessionTokenFromRequest(r); tok != "" {
+				if user, err := s.account.Authenticate(r.Context(), tok); err == nil {
+					next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey{}, user.ID)))
+					return
+				}
+			}
 		}
-		ctx := context.WithValue(r.Context(), keyCtxKey{}, key)
-		next.ServeHTTP(w, r.WithContext(ctx))
+
+		writeError(w, &apiError{status: http.StatusUnauthorized, message: "missing API key"})
 	})
 }
 

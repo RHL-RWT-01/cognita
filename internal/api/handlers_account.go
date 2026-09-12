@@ -225,15 +225,17 @@ func (s *Server) dailyLimitStatus(r *http.Request) (used, limit int, limited boo
 	if s.account == nil {
 		return 0, 0, false
 	}
-	key := apiKeyFromContext(r.Context())
-	if key == "" {
+	// Prefer the session user; otherwise resolve the API key's owner.
+	uid := userIDFromContext(r.Context())
+	if uid == "" {
+		if key := apiKeyFromContext(r.Context()); key != "" {
+			uid, _ = s.account.UserForKey(r.Context(), key)
+		}
+	}
+	if uid == "" {
 		return 0, 0, false
 	}
-	uid, err := s.account.UserForKey(r.Context(), key)
-	if err != nil || uid == "" {
-		return 0, 0, false
-	}
-	used, limit, err = s.account.UsageToday(r.Context(), uid)
+	used, limit, err := s.account.UsageToday(r.Context(), uid)
 	if err != nil {
 		// Fail open on a counting error rather than blocking a paid request.
 		return 0, 0, false
