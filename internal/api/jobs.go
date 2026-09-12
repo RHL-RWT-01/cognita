@@ -42,12 +42,8 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 	// Enforce the per-user daily limit at submission time so a job is only
 	// queued when the user has quota. The parse itself consumes the quota when
 	// the worker runs (via recordParse), matching the synchronous path.
-	if used, limit, limited := s.dailyLimitStatus(r); limit > 0 {
-		setRateLimitHeaders(w, used, limit)
-		if limited {
-			writeError(w, rateLimitError(limit))
-			return
-		}
+	if !s.enforceDailyLimit(w, r) {
+		return
 	}
 
 	job := &jobs.Job{

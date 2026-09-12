@@ -56,6 +56,11 @@ func (s *Server) handleChunk(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// Chunking an upload parses it, so it draws from the daily budget too.
+	// (Re-chunking an already-parsed IR via the JSON path above is free.)
+	if !s.enforceDailyLimit(w, r) {
+		return
+	}
 	doc, err := s.manager.ProcessWith(ocr.WithLanguages(r.Context(), langs), data, popts)
 	if err != nil {
 		writeError(w, err)
@@ -82,6 +87,10 @@ func (s *Server) handleStoreDocument(w http.ResponseWriter, r *http.Request) {
 	popts, err := parseOptions(r, langs)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	// Storing parses the upload, so it draws from the daily budget too.
+	if !s.enforceDailyLimit(w, r) {
 		return
 	}
 	doc, err := s.manager.ProcessWith(ocr.WithLanguages(r.Context(), langs), data, popts)

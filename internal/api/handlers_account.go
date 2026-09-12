@@ -279,6 +279,29 @@ func (s *Server) dailyLimitStatus(r *http.Request) (used, limit int, limited boo
 	return used, limit, used >= limit
 }
 
+// enforceDailyLimit applies the caller's per-user daily parse budget on any
+// endpoint that will consume a parse. It sets the X-RateLimit-* headers so
+// every parse-consuming response advertises the budget, and when the budget is
+// exhausted it writes a 429 and returns false (the caller must stop). It is a
+// no-op returning true when accounts are disabled or the caller is not a user
+// (limit == 0), so operator keys and unauthenticated deployments are unaffected.
+//
+// The budget is per account: a user's session (e.g. the playground) and all of
+// their API keys draw from the same counter, so it cannot be bypassed by
+// switching access method or minting more keys.
+func (s *Server) enforceDailyLimit(w http.ResponseWriter, r *http.Request) bool {
+	used, limit, limited := s.dailyLimitStatus(r)
+	if limit <= 0 {
+		return true
+	}
+	setRateLimitHeaders(w, used, limit)
+	if limited {
+		writeError(w, rateLimitError(limit))
+		return false
+	}
+	return true
+}
+
 func setRateLimitHeaders(w http.ResponseWriter, used, limit int) {
 	remaining := limit - used
 	if remaining < 0 {

@@ -262,14 +262,9 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 		if s.metrics != nil {
 			s.metrics.parseCache.Inc("miss")
 		}
-		// Per-user daily parse limit (no-op for operator keys / when accounts
-		// are disabled). Checked before the expensive parse.
-		if used, limit, limited := s.dailyLimitStatus(r); limit > 0 {
-			setRateLimitHeaders(w, used, limit)
-			if limited {
-				writeError(w, rateLimitError(limit))
-				return
-			}
+		// Per-user daily parse limit, checked before the expensive parse.
+		if !s.enforceDailyLimit(w, r) {
+			return
 		}
 		var perr error
 		doc, perr = s.manager.ProcessWith(ocr.WithLanguages(r.Context(), langs), data, popts)
