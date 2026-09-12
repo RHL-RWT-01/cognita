@@ -18,6 +18,7 @@ import (
 	jsonexp "github.com/cognita/cognita/internal/exporter/json"
 	"github.com/cognita/cognita/internal/exporter/markdown"
 	"github.com/cognita/cognita/internal/exporter/text"
+	"github.com/cognita/cognita/internal/jobs"
 	"github.com/cognita/cognita/internal/storage"
 	"github.com/cognita/cognita/internal/storage/memory"
 )
@@ -28,6 +29,7 @@ type Server struct {
 	manager      *document.Manager
 	exporters    map[string]exporter.Exporter
 	store        storage.Store
+	jobs         jobs.Store
 	auth         apikey.Validator
 	recorder     apikey.EventRecorder
 	account      *account.Service
@@ -37,6 +39,7 @@ type Server struct {
 	maxUpload    int64
 	version      string
 	log          *slog.Logger
+	metrics      *apiMetrics
 }
 
 // Options configures a Server.
@@ -48,6 +51,9 @@ type Options struct {
 	Logger  *slog.Logger
 	// Store backs the /v1/documents endpoints (default: bounded in-memory).
 	Store storage.Store
+	// JobStore backs the async /v1/jobs endpoints. When nil, those routes
+	// report 404 (async parsing disabled).
+	JobStore jobs.Store
 	// KeyValidator enables API-key authentication when non-nil. Every route
 	// except GET /health and GET / then requires a valid key.
 	KeyValidator apikey.Validator
@@ -86,6 +92,7 @@ func NewServer(m *document.Manager, opts Options) *Server {
 		manager:      m,
 		exporters:    map[string]exporter.Exporter{},
 		store:        opts.Store,
+		jobs:         opts.JobStore,
 		auth:         opts.KeyValidator,
 		recorder:     opts.ParseRecorder,
 		account:      opts.Accounts,
@@ -95,6 +102,7 @@ func NewServer(m *document.Manager, opts Options) *Server {
 		maxUpload:    opts.MaxUploadBytes,
 		version:      opts.Version,
 		log:          opts.Logger,
+		metrics:      newAPIMetrics(),
 	}
 	for _, e := range []exporter.Exporter{jsonexp.New(), markdown.New(), text.New(), htmlexp.New()} {
 		s.exporters[e.Name()] = e
@@ -106,6 +114,7 @@ func NewServer(m *document.Manager, opts Options) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /metrics", s.handleMetrics)
 	mux.HandleFunc("GET /version", s.handleVersion)
 	mux.HandleFunc("GET /v1/ocr/languages", s.handleLanguages)
 	mux.HandleFunc("POST /v1/parse", s.handleParse)
@@ -118,6 +127,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/documents/{id}/export", s.handleExportDocument)
 	mux.HandleFunc("GET /v1/documents/{id}/chunks", s.handleChunkDocument)
 	mux.HandleFunc("GET /v1/documents/{id}/pages/{page}/image", s.handlePageImage)
+	// Asynchronous parse jobs (submit, poll, fetch result).
+	mux.HandleFunc("POST /v1/jobs", s.handleCreateJob)
+	mux.HandleFunc("GET /v1/jobs", s.handleListJobs)
+	mux.HandleFunc("GET /v1/jobs/{id}", s.handleGetJob)
+	mux.HandleFunc("GET /v1/jobs/{id}/result", s.handleJobResult)
 	// Account, session and self-service key routes (session-authenticated;
 	// exempt from the API-key middleware — see authExempt).
 	mux.HandleFunc("POST /v1/auth/signup", s.handleSignup)
@@ -131,6 +145,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/usage", s.handleUsage)
 	mux.HandleFunc("GET /{$}", s.handleConsole)
 	mux.HandleFunc("GET /logo.png", s.handleLogo)
-	// Order: recover → log → CORS (answers preflight) → auth → routes.
-	return s.withRecovery(s.withLogging(s.withCORS(s.withAuth(mux))))
+	// Order: recover → request-id → log → CORS (answers preflight) → auth →
+	// metrics (sees the matched route pattern) → routes.
+	return s.withRecovery(s.withRequestID(s.withLogging(s.withCORS(s.withAuth(s.withMetrics(mux))))))
 }

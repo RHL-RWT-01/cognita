@@ -109,11 +109,15 @@ func parseOptions(r *http.Request, langs string) (document.ProcessOptions, error
 // recordParse writes a best-effort per-key parse audit event. It runs off the
 // request path and never affects the response.
 func (s *Server) recordParse(r *http.Request, doc *ir.Document, filename, langs string, size int, start time.Time) {
+	s.recordParseFor(apiKeyFromContext(r.Context()), userIDFromContext(r.Context()), doc, filename, langs, size, start)
+}
+
+// recordParseFor is the identity-explicit form of recordParse, used off the
+// request path (e.g. by async job workers) where there is no *http.Request.
+func (s *Server) recordParseFor(key, userID string, doc *ir.Document, filename, langs string, size int, start time.Time) {
 	if s.recorder == nil {
 		return
 	}
-	key := apiKeyFromContext(r.Context())
-	userID := userIDFromContext(r.Context())
 	if key == "" && userID == "" {
 		return
 	}
@@ -250,8 +254,14 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 	doc, cacheHit := s.manager.Cached(data, popts)
 	if cacheHit {
 		w.Header().Set("X-Cache", "HIT")
+		if s.metrics != nil {
+			s.metrics.parseCache.Inc("hit")
+		}
 	} else {
 		w.Header().Set("X-Cache", "MISS")
+		if s.metrics != nil {
+			s.metrics.parseCache.Inc("miss")
+		}
 		// Per-user daily parse limit (no-op for operator keys / when accounts
 		// are disabled). Checked before the expensive parse.
 		if used, limit, limited := s.dailyLimitStatus(r); limit > 0 {
@@ -267,16 +277,32 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 			writeError(w, perr)
 			return
 		}
+		if s.metrics != nil {
+			mode, _ := doc.Metadata.Custom["parse_mode"].(string)
+			if mode == "" {
+				mode = document.ModeCode
+			}
+			s.metrics.parseSeconds.Observe(time.Since(start).Seconds(), string(doc.SourceFormat), mode)
+		}
 		s.recordParse(r, doc, filename, langs, len(data), start)
 	}
 
+	resp, err := s.buildParseResponse(doc, include, r.URL.Query().Get("image_data") == "omit")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// buildParseResponse assembles the parse response body for a document from the
+// requested include-set. stripImageData drops embedded binary payloads from
+// the returned IR (page images and exporters still see the full document).
+func (s *Server) buildParseResponse(doc *ir.Document, include map[string]bool, stripImageData bool) (parseResponse, error) {
 	resp := parseResponse{}
 	if include["document"] {
 		resp.Document = doc
-		// ?image_data=omit strips embedded binary payloads from the IR
-		// (metadata like dimensions and MIME stays). Page images and
-		// exporters below still see the full document.
-		if r.URL.Query().Get("image_data") == "omit" {
+		if stripImageData {
 			resp.Document = doc.StripImageData()
 		}
 	}
@@ -286,16 +312,14 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 	if include["markdown"] {
 		var buf bytes.Buffer
 		if err := s.exporters["markdown"].Export(doc, &buf); err != nil {
-			writeError(w, err)
-			return
+			return parseResponse{}, err
 		}
 		resp.Markdown = buf.String()
 	}
 	if include["text"] {
 		var buf bytes.Buffer
 		if err := s.exporters["text"].Export(doc, &buf); err != nil {
-			writeError(w, err)
-			return
+			return parseResponse{}, err
 		}
 		resp.Text = buf.String()
 	}
@@ -315,7 +339,7 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return resp, nil
 }
 
 // handleExport re-renders a previously produced IR document (sent as the

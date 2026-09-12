@@ -24,6 +24,7 @@ import (
 	"github.com/cognita/cognita/internal/apikey/mongostore"
 	"github.com/cognita/cognita/internal/config"
 	"github.com/cognita/cognita/internal/document"
+	"github.com/cognita/cognita/internal/jobs"
 	"github.com/cognita/cognita/internal/ocr"
 	"github.com/cognita/cognita/internal/parser"
 	"github.com/cognita/cognita/internal/parser/docx"
@@ -140,6 +141,7 @@ func main() {
 	var parseRecorder apikey.EventRecorder
 	var accounts *account.Service
 	var docStore storage.Store = memory.New(cfg.Storage.MaxDocuments)
+	var jobStore jobs.Store
 	if cfg.Auth.Enabled {
 		startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		store, err := mongostore.Open(startupCtx, mongostore.Config{
@@ -174,9 +176,27 @@ func main() {
 		defer mdocs.Close(context.Background())
 		docStore = mdocs
 		log.Info("document store: mongodb (per-user, persistent)")
+
+		// Durable, multi-instance async job queue.
+		if cfg.JobWorkers > 0 {
+			jobCtx, jobCancel := context.WithTimeout(context.Background(), 10*time.Second)
+			mjobs, jerr := jobs.OpenMongo(jobCtx, jobs.MongoConfig{URI: cfg.Auth.MongoURI, Database: cfg.Auth.MongoDB})
+			jobCancel()
+			if jerr != nil {
+				log.Error("cannot reach the job store", "error", jerr)
+				os.Exit(1)
+			}
+			defer mjobs.Close(context.Background())
+			jobStore = mjobs
+			log.Info("job store: mongodb (durable, multi-instance)")
+		}
 		log.Info("api-key authentication enabled", "mongo_db", cfg.Auth.MongoDB, "collection", cfg.Auth.Collection, "parse_collection", cfg.Auth.ParseCollection)
 	} else {
 		log.Warn("api-key authentication is DISABLED; all routes are open")
+		if cfg.JobWorkers > 0 {
+			jobStore = jobs.NewMemoryStore()
+			log.Info("job store: in-memory (single-instance, non-durable)")
+		}
 	}
 
 	server := api.NewServer(document.NewManager(opts...), api.Options{
@@ -184,6 +204,7 @@ func main() {
 		Version:            version,
 		Logger:             log,
 		Store:              docStore,
+		JobStore:           jobStore,
 		KeyValidator:       keyValidator,
 		ParseRecorder:      parseRecorder,
 		Accounts:           accounts,
@@ -191,6 +212,17 @@ func main() {
 		OCRLanguages:       cfg.OCR.Languages,
 		AvailableLanguages: ocrLanguages,
 	})
+
+	// Async parse workers drain the job queue in the background.
+	if jobStore != nil && cfg.JobWorkers > 0 {
+		pool := jobs.NewPool(jobStore, server.RunJob, jobs.Options{
+			Workers: cfg.JobWorkers,
+			Hook:    server.JobHook,
+			Logger:  log,
+		})
+		pool.Start()
+		defer pool.Stop()
+	}
 
 	httpServer := &http.Server{
 		Addr:         cfg.Addr,

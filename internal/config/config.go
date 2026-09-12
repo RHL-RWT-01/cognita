@@ -25,6 +25,9 @@ type Config struct {
 	// ParseCacheSize caps the number of deterministic parse results cached in
 	// memory. 0 disables the cache. Env: COGNITA_PARSE_CACHE_SIZE.
 	ParseCacheSize int `json:"parse_cache_size"`
+	// JobWorkers is the number of concurrent async-parse workers draining the
+	// job queue. 0 disables the async /v1/jobs endpoints. Env: COGNITA_JOB_WORKERS.
+	JobWorkers int `json:"job_workers"`
 	// OCR configures text recognition for scanned pages and images.
 	OCR OCRConfig `json:"ocr"`
 	// VLM configures the optional vision-model parse mode (mode=vlm).
@@ -100,6 +103,7 @@ func Default() Config {
 		WriteTimeoutSec:  120,
 		ShutdownGraceSec: 10,
 		ParseCacheSize:   256,
+		JobWorkers:       2,
 		OCR:              OCRConfig{Engine: "auto", Languages: "eng"},
 		VLM:              VLMConfig{Model: "gemini-2.5-flash", TimeoutSec: 240},
 		Storage:          StorageConfig{MaxDocuments: 100},
@@ -141,6 +145,11 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("COGNITA_PARSE_CACHE_SIZE"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			cfg.ParseCacheSize = n
+		}
+	}
+	if v := os.Getenv("COGNITA_JOB_WORKERS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			cfg.JobWorkers = n
 		}
 	}
 	if v := os.Getenv("COGNITA_MAX_UPLOAD_MB"); v != "" {
