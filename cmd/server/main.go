@@ -33,7 +33,9 @@ import (
 	"github.com/cognita/cognita/internal/parser/pdf"
 	"github.com/cognita/cognita/internal/parser/pptx"
 	"github.com/cognita/cognita/internal/parser/xlsx"
+	"github.com/cognita/cognita/internal/storage"
 	"github.com/cognita/cognita/internal/storage/memory"
+	storagemongo "github.com/cognita/cognita/internal/storage/mongo"
 	"github.com/cognita/cognita/internal/vlm/gemini"
 )
 
@@ -133,6 +135,7 @@ func main() {
 	var keyValidator apikey.Validator
 	var parseRecorder apikey.EventRecorder
 	var accounts *account.Service
+	var docStore storage.Store = memory.New(cfg.Storage.MaxDocuments)
 	if cfg.Auth.Enabled {
 		startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		store, err := mongostore.Open(startupCtx, mongostore.Config{
@@ -155,6 +158,18 @@ func main() {
 			log.Warn("could not ensure account indexes (continuing)", "error", err)
 		}
 		idxCancel()
+
+		// Persistent, per-user document library (in-memory otherwise).
+		docCtx, docCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		mdocs, derr := storagemongo.Open(docCtx, storagemongo.Config{URI: cfg.Auth.MongoURI, Database: cfg.Auth.MongoDB})
+		docCancel()
+		if derr != nil {
+			log.Error("cannot reach the document store", "error", derr)
+			os.Exit(1)
+		}
+		defer mdocs.Close(context.Background())
+		docStore = mdocs
+		log.Info("document store: mongodb (per-user, persistent)")
 		log.Info("api-key authentication enabled", "mongo_db", cfg.Auth.MongoDB, "collection", cfg.Auth.Collection, "parse_collection", cfg.Auth.ParseCollection)
 	} else {
 		log.Warn("api-key authentication is DISABLED; all routes are open")
@@ -164,7 +179,7 @@ func main() {
 		MaxUploadBytes:     cfg.MaxUploadBytes(),
 		Version:            version,
 		Logger:             log,
-		Store:              memory.New(cfg.Storage.MaxDocuments),
+		Store:              docStore,
 		KeyValidator:       keyValidator,
 		ParseRecorder:      parseRecorder,
 		Accounts:           accounts,
