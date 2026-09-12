@@ -90,7 +90,7 @@ func (s *Server) handleStoreDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordParse(r, doc, filename, langs, len(data), start)
-	sum, err := s.store.Put(doc, filename)
+	sum, err := s.store.Put(s.docOwner(r), doc, filename)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -98,8 +98,25 @@ func (s *Server) handleStoreDocument(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, sum)
 }
 
-func (s *Server) handleListDocuments(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"documents": s.store.List()})
+func (s *Server) handleListDocuments(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"documents": s.store.List(s.docOwner(r))})
+}
+
+// docOwner returns the account that owns documents for this request: the
+// session user, or the API key's owner, or "" (the shared namespace used when
+// authentication is disabled). Documents are visible only to their owner.
+func (s *Server) docOwner(r *http.Request) string {
+	if id := userIDFromContext(r.Context()); id != "" {
+		return id
+	}
+	if s.account != nil {
+		if key := apiKeyFromContext(r.Context()); key != "" {
+			if id, err := s.account.UserForKey(r.Context(), key); err == nil {
+				return id
+			}
+		}
+	}
+	return ""
 }
 
 func (s *Server) handleGetDocument(w http.ResponseWriter, r *http.Request) {
@@ -114,7 +131,7 @@ func (s *Server) handleGetDocument(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteDocument(w http.ResponseWriter, r *http.Request) {
-	s.store.Delete(r.PathValue("id"))
+	s.store.Delete(s.docOwner(r), r.PathValue("id"))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -177,7 +194,7 @@ func (s *Server) handlePageImage(w http.ResponseWriter, r *http.Request) {
 // storedDoc fetches the {id} path document, writing the error response on
 // failure.
 func (s *Server) storedDoc(w http.ResponseWriter, r *http.Request) (*ir.Document, bool) {
-	doc, err := s.store.Get(r.PathValue("id"))
+	doc, err := s.store.Get(s.docOwner(r), r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeError(w, &apiError{status: http.StatusNotFound, message: "document not found"})

@@ -22,6 +22,7 @@ type Store struct {
 }
 
 type entry struct {
+	owner   string
 	doc     *ir.Document
 	summary storage.Summary
 	seq     uint64
@@ -36,7 +37,11 @@ func New(max int) *Store {
 	return &Store{max: max, docs: map[string]*entry{}}
 }
 
-func (s *Store) Put(doc *ir.Document, name string) (storage.Summary, error) {
+// key namespaces a document id under its owner so ids never collide across
+// accounts and a lookup can't cross owners.
+func key(ownerID, id string) string { return ownerID + "\x00" + id }
+
+func (s *Store) Put(ownerID string, doc *ir.Document, name string) (storage.Summary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sum := storage.Summary{
@@ -48,27 +53,29 @@ func (s *Store) Put(doc *ir.Document, name string) (storage.Summary, error) {
 		StoredAt:     time.Now().UTC(),
 	}
 	s.counter++
-	s.docs[doc.ID] = &entry{doc: doc, summary: sum, seq: s.counter}
+	s.docs[key(ownerID, doc.ID)] = &entry{owner: ownerID, doc: doc, summary: sum, seq: s.counter}
 	s.evictLocked()
 	return sum, nil
 }
 
-func (s *Store) Get(id string) (*ir.Document, error) {
+func (s *Store) Get(ownerID, id string) (*ir.Document, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	e, ok := s.docs[id]
+	e, ok := s.docs[key(ownerID, id)]
 	if !ok {
 		return nil, storage.ErrNotFound
 	}
 	return e.doc, nil
 }
 
-func (s *Store) List() []storage.Summary {
+func (s *Store) List(ownerID string) []storage.Summary {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	entries := make([]*entry, 0, len(s.docs))
 	for _, e := range s.docs {
-		entries = append(entries, e)
+		if e.owner == ownerID {
+			entries = append(entries, e)
+		}
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].seq > entries[j].seq })
 	out := make([]storage.Summary, len(entries))
@@ -78,10 +85,10 @@ func (s *Store) List() []storage.Summary {
 	return out
 }
 
-func (s *Store) Delete(id string) {
+func (s *Store) Delete(ownerID, id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.docs, id)
+	delete(s.docs, key(ownerID, id))
 }
 
 // evictLocked drops the oldest entries beyond capacity.
