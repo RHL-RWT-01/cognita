@@ -46,6 +46,14 @@ func (*Parser) Parse(ctx context.Context, data []byte) (res *parser.Result, err 
 
 	out := &primitive.Document{Metadata: doc.info()}
 	fontProgs := map[string]primitive.FontProgram{}
+	// Index pages by object ref and gather named destinations so outline and
+	// link destinations can be resolved to page numbers.
+	refIndex := pageRefIndex(pages)
+	var named map[string]Object
+	if catalog, ok := doc.resolve(doc.trailer["Root"]).(Dict); ok {
+		named = doc.namedDests(catalog)
+		out.Bookmarks = doc.bookmarks(catalog, refIndex, named)
+	}
 	for i, p := range pages {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -61,6 +69,7 @@ func (*Parser) Parse(ctx context.Context, data []byte) (res *parser.Result, err 
 		page.Rules = in.rules
 		page.VRules = in.vrules
 		page.Highlights = in.highlights
+		page.Links = doc.pageLinks(p, refIndex, named)
 		doc.annotDecorations(p, in, page)
 		collectFontPrograms(in, fontProgs)
 		out.Pages = append(out.Pages, page)

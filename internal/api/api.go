@@ -124,6 +124,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chunk", s.handleChunk)
 	mux.HandleFunc("POST /v1/documents", s.handleStoreDocument)
 	mux.HandleFunc("GET /v1/documents", s.handleListDocuments)
+	mux.HandleFunc("GET /v1/search", s.handleSearch)
 	mux.HandleFunc("GET /v1/documents/{id}", s.handleGetDocument)
 	mux.HandleFunc("DELETE /v1/documents/{id}", s.handleDeleteDocument)
 	mux.HandleFunc("GET /v1/documents/{id}/export", s.handleExportDocument)

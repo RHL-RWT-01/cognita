@@ -261,6 +261,7 @@ const irSchema = `{
     "metadata": { "$ref": "#/$defs/metadata" },
     "pages": { "type": "array", "items": { "$ref": "#/$defs/page" } },
     "outline": { "type": "array", "items": { "$ref": "#/$defs/outline" } },
+    "bookmarks": { "type": "array", "items": { "$ref": "#/$defs/bookmark" } },
     "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } }
   },
   "required": ["id", "source_format", "pages"],
@@ -320,9 +321,24 @@ const irSchema = `{
         "width": {"type":"number"}, "height": {"type":"number"}, "unit": {"type":"string"},
         "blocks": {"type":"array","items":{"$ref":"#/$defs/block"}},
         "images": {"type":"array"},
-        "preview": {"type":"object"}
+        "preview": {"type":"object"},
+        "links": {"type":"array","items":{"$ref":"#/$defs/link"}}
       },
       "required": ["number","blocks"]
+    },
+    "bookmark": {
+      "type": "object",
+      "properties": {
+        "title": {"type":"string"}, "page": {"type":"integer"},
+        "children": {"type":"array","items":{"$ref":"#/$defs/bookmark"}}
+      },
+      "required": ["title"]
+    },
+    "link": {
+      "type": "object",
+      "properties": {
+        "bbox": {"$ref":"#/$defs/bbox"}, "uri": {"type":"string"}, "page": {"type":"integer"}
+      }
     },
     "metadata": {
       "type": "object",

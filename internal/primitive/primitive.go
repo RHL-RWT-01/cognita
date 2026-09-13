@@ -22,6 +22,24 @@ type Document struct {
 	// deduped across the document. Consumed by the renderer to reconstruct
 	// pages with the original glyph outlines.
 	Fonts []FontProgram
+	// Bookmarks is the document's own navigation tree (PDF /Outlines), if any.
+	Bookmarks []Bookmark
+}
+
+// Bookmark is one entry in the document's author-provided outline (a PDF
+// bookmark), pointing at a page and nesting child entries.
+type Bookmark struct {
+	Title    string
+	Page     int // 1-based target page (0 if the destination did not resolve)
+	Children []Bookmark
+}
+
+// Link is a clickable region on a page: an external URI or an internal jump to
+// another page. Rect is in the page's top-left-origin point space.
+type Link struct {
+	X, Y, W, H float64
+	URI        string // external target ("" for internal links)
+	Page       int    // internal target page, 1-based (0 for external links)
 }
 
 // FontProgram is an embedded font file (TrueType, OpenType, or bare CFF)
@@ -53,6 +71,8 @@ type Page struct {
 	// separate from content Images so consuming an image for OCR does not
 	// lose the page's visual record.
 	Preview *Image
+	// Links are the page's clickable link annotations.
+	Links []Link
 }
 
 // Fragment is a run of text with uniform styling at a known position.

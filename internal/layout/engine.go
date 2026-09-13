@@ -26,9 +26,10 @@ func New() *Engine { return &Engine{} }
 // Analyze runs the full layout pipeline over a primitive document.
 func (e *Engine) Analyze(pd *primitive.Document) (*ir.Document, error) {
 	doc := &ir.Document{
-		Metadata: mapMetadata(pd.Metadata),
-		Pages:    make([]*ir.Page, 0, len(pd.Pages)),
-		Fonts:    mapFontPrograms(pd.Fonts),
+		Metadata:  mapMetadata(pd.Metadata),
+		Pages:     make([]*ir.Page, 0, len(pd.Pages)),
+		Fonts:     mapFontPrograms(pd.Fonts),
+		Bookmarks: mapBookmarks(pd.Bookmarks),
 	}
 	// The high-fidelity text layer is only worth carrying when the source
 	// embedded fonts to render it with.
@@ -64,6 +65,7 @@ func (e *Engine) Analyze(pd *primitive.Document) (*ir.Document, error) {
 		if keepRuns {
 			page.TextRuns = textRuns(p.Fragments)
 		}
+		page.Links = mapLinks(p.Links)
 		page.Blocks = e.analyzePage(p, pageLines[i], bodySize, tiers, furniture)
 		doc.Pages = append(doc.Pages, page)
 	}
@@ -83,6 +85,38 @@ func mapFontPrograms(fp []primitive.FontProgram) []*ir.FontProgram {
 			continue
 		}
 		out = append(out, &ir.FontProgram{Ref: f.Ref, Format: f.Format, Data: f.Data})
+	}
+	return out
+}
+
+// mapBookmarks converts the primitive bookmark forest into its IR form.
+func mapBookmarks(bs []primitive.Bookmark) []*ir.Bookmark {
+	if len(bs) == 0 {
+		return nil
+	}
+	out := make([]*ir.Bookmark, 0, len(bs))
+	for _, b := range bs {
+		out = append(out, &ir.Bookmark{
+			Title:    b.Title,
+			Page:     b.Page,
+			Children: mapBookmarks(b.Children),
+		})
+	}
+	return out
+}
+
+// mapLinks converts primitive link annotations into IR links.
+func mapLinks(ls []primitive.Link) []*ir.Link {
+	if len(ls) == 0 {
+		return nil
+	}
+	out := make([]*ir.Link, 0, len(ls))
+	for _, l := range ls {
+		out = append(out, &ir.Link{
+			BBox: &ir.BBox{X: l.X, Y: l.Y, W: l.W, H: l.H},
+			URI:  l.URI,
+			Page: l.Page,
+		})
 	}
 	return out
 }

@@ -11,6 +11,9 @@ type page struct {
 	resources Dict
 	mediaBox  [4]float64
 	rotate    int
+	// ref is the page's indirect object reference, used to resolve outline and
+	// link destinations that point at this page.
+	ref Ref
 }
 
 // width and height in default user space, after /Rotate is applied.
@@ -38,7 +41,7 @@ func (d *document) pages() ([]*page, error) {
 		mediaBox: [4]float64{0, 0, 612, 792}, // Letter default for damaged files
 	}
 	var out []*page
-	if err := d.walkPages(tree, inherited, &out, 0); err != nil {
+	if err := d.walkPages(root["Pages"], tree, inherited, &out, 0); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -47,7 +50,7 @@ func (d *document) pages() ([]*page, error) {
 const maxPageTreeDepth = 64
 const maxPages = 100_000
 
-func (d *document) walkPages(node Dict, inh page, out *[]*page, depth int) error {
+func (d *document) walkPages(nodeRef Object, node Dict, inh page, out *[]*page, depth int) error {
 	if depth > maxPageTreeDepth {
 		return fmt.Errorf("pdf: page tree too deep (cycle?)")
 	}
@@ -76,10 +79,12 @@ func (d *document) walkPages(node Dict, inh page, out *[]*page, depth int) error
 		inh.rotate = ((int(r) % 360) + 360) % 360
 	}
 
+	nodeRefVal, _ := nodeRef.(Ref)
 	typ, _ := node.name(d, "Type")
 	if typ == "Page" {
 		p := inh
 		p.dict = node
+		p.ref = nodeRefVal
 		*out = append(*out, &p)
 		return nil
 	}
@@ -89,6 +94,7 @@ func (d *document) walkPages(node Dict, inh page, out *[]*page, depth int) error
 		if node["Contents"] != nil {
 			p := inh
 			p.dict = node
+			p.ref = nodeRefVal
 			*out = append(*out, &p)
 			return nil
 		}
@@ -99,7 +105,7 @@ func (d *document) walkPages(node Dict, inh page, out *[]*page, depth int) error
 		if !ok {
 			continue
 		}
-		if err := d.walkPages(kd, inh, out, depth+1); err != nil {
+		if err := d.walkPages(kid, kd, inh, out, depth+1); err != nil {
 			return err
 		}
 	}

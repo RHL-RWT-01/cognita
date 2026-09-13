@@ -50,6 +50,25 @@ type Document struct {
 	// FontRef, so the renderer can reconstruct born-digital pages with the
 	// document's own typefaces. Present only when the source embedded fonts.
 	Fonts []*FontProgram `json:"fonts,omitempty"`
+	// Bookmarks is the document's author-provided navigation tree (e.g. PDF
+	// bookmarks / TOC). Distinct from Outline, which is derived from headings.
+	Bookmarks []*Bookmark `json:"bookmarks,omitempty"`
+}
+
+// Bookmark is one entry in the document's author-provided outline (PDF
+// bookmarks), pointing at a target page and nesting children.
+type Bookmark struct {
+	Title    string      `json:"title"`
+	Page     int         `json:"page,omitempty"` // 1-based; 0 when unresolved
+	Children []*Bookmark `json:"children,omitempty"`
+}
+
+// Link is a clickable region on a page — an external URI or an internal jump
+// to another page — captured from the source's link annotations.
+type Link struct {
+	BBox *BBox  `json:"bbox"`
+	URI  string `json:"uri,omitempty"`  // external target
+	Page int    `json:"page,omitempty"` // internal target page (1-based)
 }
 
 // FontProgram is an embedded font file (TrueType, OpenType, or bare CFF)
@@ -113,6 +132,9 @@ type Page struct {
 	// reproduce the original page, independent of how blocks grouped the text.
 	// Present only for born-digital pages that carry positioned text.
 	TextRuns []*TextRun `json:"text_runs,omitempty"`
+	// Links are the page's clickable link annotations (external URIs and
+	// internal page jumps), each with the region it covers.
+	Links []*Link `json:"links,omitempty"`
 }
 
 // TextRun is one positioned run of text on a page (typically one show-text

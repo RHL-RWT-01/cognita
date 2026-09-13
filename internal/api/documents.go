@@ -14,8 +14,58 @@ import (
 	"github.com/cognita/cognita/internal/ir"
 	"github.com/cognita/cognita/internal/ocr"
 	"github.com/cognita/cognita/internal/render"
+	"github.com/cognita/cognita/internal/search"
 	"github.com/cognita/cognita/internal/storage"
 )
+
+// maxSearchDocs caps how many of an owner's documents a single search scans.
+const maxSearchDocs = 1000
+
+// handleSearch runs full-text search across the caller's stored documents:
+// GET /v1/search?q=&limit=. Returns block-level hits with citations and
+// snippets, most relevant first.
+func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	if len(q) > 500 {
+		q = q[:500]
+	}
+	opts := search.Options{}
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			writeError(w, badRequestf("invalid limit %q", v))
+			return
+		}
+		opts.Limit = n
+	}
+
+	owner := s.docOwner(r)
+	summaries := s.store.List(owner)
+	if len(summaries) > maxSearchDocs {
+		summaries = summaries[:maxSearchDocs]
+	}
+	docs := make([]*ir.Document, 0, len(summaries))
+	for _, sum := range summaries {
+		d, err := s.store.Get(owner, sum.ID)
+		if err != nil {
+			continue
+		}
+		// The listing summary carries the display title even when the IR's
+		// metadata title is blank.
+		if d.Metadata.Title == "" && sum.Title != "" {
+			d.Metadata.Title = sum.Title
+		}
+		docs = append(docs, d)
+	}
+
+	hits := search.Query(docs, q, opts)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"query":     q,
+		"documents": len(docs),
+		"count":     len(hits),
+		"hits":      hits,
+	})
+}
 
 // handleChunk splits a document into RAG chunks. The body is either an
 // uploaded file (multipart or raw, parsed first) or an already-parsed IR
