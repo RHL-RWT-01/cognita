@@ -202,6 +202,29 @@ func (s *Service) CreateKey(ctx context.Context, userID, name string) (Key, stri
 	return stored, raw, nil
 }
 
+// RotateKey enforces a single active API key per account: it revokes every
+// currently-active key the user holds, then issues a fresh one. The raw key is
+// returned exactly once. Because the daily parse limit is per account (shared
+// across a user's keys), one rotatable key is the whole model — there is no
+// value in juggling several.
+func (s *Service) RotateKey(ctx context.Context, userID, name string) (Key, string, error) {
+	existing, err := s.store.ListKeys(ctx, userID)
+	if err != nil {
+		return Key{}, "", err
+	}
+	for _, k := range existing {
+		if !k.Revoked {
+			if err := s.store.RevokeKey(ctx, userID, k.ID); err != nil {
+				return Key{}, "", err
+			}
+		}
+	}
+	if strings.TrimSpace(name) == "" {
+		name = "Default"
+	}
+	return s.CreateKey(ctx, userID, name)
+}
+
 // ListKeys returns a user's live and revoked keys (masked).
 func (s *Service) ListKeys(ctx context.Context, userID string) ([]Key, error) {
 	return s.store.ListKeys(ctx, userID)

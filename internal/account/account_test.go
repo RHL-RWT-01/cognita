@@ -225,6 +225,44 @@ func TestKeyIssuanceAndUserResolution(t *testing.T) {
 	}
 }
 
+func TestRotateKeyKeepsExactlyOneActive(t *testing.T) {
+	store := newFakeStore()
+	svc := New(store)
+	ctx := context.Background()
+
+	u, _, _ := svc.Signup(ctx, "rot@example.com", "password1")
+
+	first, secret1, err := svc.RotateKey(ctx, u.ID, "")
+	if err != nil {
+		t.Fatalf("rotate 1: %v", err)
+	}
+	if first.Name != "Default" {
+		t.Fatalf("empty name should default to Default, got %q", first.Name)
+	}
+
+	second, secret2, err := svc.RotateKey(ctx, u.ID, "prod")
+	if err != nil {
+		t.Fatalf("rotate 2: %v", err)
+	}
+	if secret1 == secret2 {
+		t.Fatal("rotate must issue a new secret")
+	}
+
+	keys, _ := svc.ListKeys(ctx, u.ID)
+	active := 0
+	for _, k := range keys {
+		if !k.Revoked {
+			active++
+			if k.ID != second.ID {
+				t.Fatalf("the only active key should be the newest, got %+v", k)
+			}
+		}
+	}
+	if active != 1 {
+		t.Fatalf("expected exactly 1 active key after rotate, got %d", active)
+	}
+}
+
 func TestUsageAndDailyLimit(t *testing.T) {
 	store := newFakeStore()
 	svc := New(store)

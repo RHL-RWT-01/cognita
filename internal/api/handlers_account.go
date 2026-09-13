@@ -147,7 +147,10 @@ func (s *Server) handleCreateKey(w http.ResponseWriter, r *http.Request) {
 	var req createKeyRequest
 	// Body is optional; ignore decode errors for an empty body.
 	_ = json.NewDecoder(r.Body).Decode(&req)
-	key, secret, err := s.account.CreateKey(r.Context(), user.ID, req.Name)
+	// Single active key per account: (re)issuing rotates — any existing active
+	// key is revoked and replaced. The daily limit is per account, so one
+	// rotatable key is the whole model.
+	key, secret, err := s.account.RotateKey(r.Context(), user.ID, req.Name)
 	if err != nil {
 		writeAccountError(w, err)
 		return
