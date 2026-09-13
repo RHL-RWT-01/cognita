@@ -28,6 +28,13 @@ type Document struct {
 	SourceFormat Format   `json:"source_format"`
 	Metadata     Metadata `json:"metadata"`
 	Pages        []*Page  `json:"pages"`
+	// Outline is the nested section tree derived from headings — the
+	// document's structural "AST". Populated by Analyze.
+	Outline []*OutlineNode `json:"outline,omitempty"`
+	// Diagnostics are analysis findings (compiler-style warnings) about the
+	// parse: low-confidence regions, likely-missed structure, etc. Populated
+	// by Analyze.
+	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 }
 
 // Metadata holds document-level metadata. Well-known fields are typed;
@@ -43,6 +50,9 @@ type Metadata struct {
 	CreatedAt  *time.Time `json:"created_at,omitempty"`
 	ModifiedAt *time.Time `json:"modified_at,omitempty"`
 	PageCount  int        `json:"page_count"`
+	// Stats are derived document statistics (word/token counts, block-type
+	// histogram, confidence). Populated by Analyze.
+	Stats *Stats `json:"stats,omitempty"`
 	// Custom holds format- or producer-specific metadata that has no
 	// dedicated field. New enrichment stages may also write here.
 	Custom map[string]any `json:"custom,omitempty"`

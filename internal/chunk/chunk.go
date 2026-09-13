@@ -8,6 +8,8 @@
 package chunk
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 
@@ -40,46 +42,97 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// Chunk is one retrieval unit.
+// Chunk is one retrieval unit — a self-describing RAG record: the text plus
+// enough metadata to filter, cite, ground, and expand context around it.
 type Chunk struct {
 	// ID is deterministic: "c0", "c1", ... in document order.
 	ID string `json:"id"`
+	// Index is the 0-based position of this chunk in the document.
+	Index int `json:"index"`
 	// Text is the chunk content, with the heading breadcrumb prepended as
 	// context when present.
 	Text string `json:"text"`
+
+	// DocumentID / DocumentTitle carry provenance for citation.
+	DocumentID    string `json:"document_id,omitempty"`
+	DocumentTitle string `json:"document_title,omitempty"`
+
 	// HeadingPath is the stack of headings in force where the chunk starts,
-	// outermost first.
+	// outermost first; Section is its innermost heading; Anchor its slug.
 	HeadingPath []string `json:"heading_path,omitempty"`
-	// Pages lists the 1-based pages the chunk spans.
-	Pages []int `json:"pages,omitempty"`
-	// BlockIDs are the IR block IDs the chunk was built from.
-	BlockIDs []string `json:"block_ids,omitempty"`
-	// Chars is len(Text) for quick budgeting by callers.
-	Chars int `json:"chars"`
+	Section     string   `json:"section,omitempty"`
+	Anchor      string   `json:"anchor,omitempty"`
+
+	// Pages lists the 1-based pages the chunk spans; PageStart/PageEnd bound
+	// them; BBox is the union region when the chunk lives on a single page
+	// (so it can be highlighted on the page image).
+	Pages     []int    `json:"pages,omitempty"`
+	PageStart int      `json:"page_start,omitempty"`
+	PageEnd   int      `json:"page_end,omitempty"`
+	BBox      *ir.BBox `json:"bbox,omitempty"`
+
+	// BlockIDs are the source IR blocks; BlockTypes the distinct kinds present.
+	BlockIDs   []string `json:"block_ids,omitempty"`
+	BlockTypes []string `json:"block_types,omitempty"`
+	HasTable   bool     `json:"has_table,omitempty"`
+	HasCode    bool     `json:"has_code,omitempty"`
+
+	// Chars/Tokens budget the chunk; OverlapChars is how much leading text is
+	// carried from the previous chunk.
+	Chars        int `json:"chars"`
+	Tokens       int `json:"tokens"`
+	OverlapChars int `json:"overlap_chars,omitempty"`
+
+	Language    string `json:"language,omitempty"`
+	ContentHash string `json:"content_hash,omitempty"`
+
+	// PrevID / NextID link chunks so a caller can expand context.
+	PrevID string `json:"prev_id,omitempty"`
+	NextID string `json:"next_id,omitempty"`
 }
 
 // Split chunks a document. Page furniture (headers, footers, page numbers)
 // is excluded; headings both segment chunks and become breadcrumbs.
 func Split(doc *ir.Document, opts Options) []Chunk {
 	opts = opts.withDefaults()
-	s := &splitter{opts: opts}
+	s := &splitter{
+		opts:     opts,
+		docID:    doc.ID,
+		docTitle: doc.Metadata.Title,
+		language: doc.Metadata.Language,
+	}
 	for _, page := range doc.Pages {
 		for _, b := range page.Blocks {
 			s.block(b, page.Number)
 		}
 	}
 	s.flush()
+	// Link chunks into a sequence so callers can expand context.
+	for i := range s.chunks {
+		s.chunks[i].Index = i
+		if i > 0 {
+			s.chunks[i].PrevID = s.chunks[i-1].ID
+		}
+		if i < len(s.chunks)-1 {
+			s.chunks[i].NextID = s.chunks[i+1].ID
+		}
+	}
 	return s.chunks
 }
 
 type pendingBlock struct {
-	text string
-	id   string
-	page int
+	text  string
+	id    string
+	page  int
+	btype ir.BlockType
+	bbox  *ir.BBox
 }
 
 type splitter struct {
 	opts     Options
+	docID    string
+	docTitle string
+	language string
 	chunks   []Chunk
 	pending  []pendingBlock
 	pendingN int      // total chars pending
@@ -136,7 +189,7 @@ func (s *splitter) add(text string, b *ir.Block, page int) {
 	if s.pendingN > 0 && s.pendingN+len(text) > s.opts.MaxChars {
 		s.flush()
 	}
-	s.pending = append(s.pending, pendingBlock{text: text, id: b.ID, page: page})
+	s.pending = append(s.pending, pendingBlock{text: text, id: b.ID, page: page, btype: b.Type, bbox: b.BBox})
 	s.pendingN += len(text)
 }
 
@@ -151,12 +204,17 @@ func (s *splitter) flush() {
 		sb.WriteString(strings.Join(path, " > "))
 		sb.WriteString("\n\n")
 	}
+	overlapChars := 0
 	if s.carry != "" {
 		sb.WriteString(s.carry)
 		sb.WriteString(" ")
+		overlapChars = len(s.carry)
 	}
 	var ids []string
 	var pages []int
+	var types []string
+	seenType := map[ir.BlockType]bool{}
+	var hasTable, hasCode bool
 	for i, p := range s.pending {
 		if i > 0 {
 			sb.WriteString("\n\n")
@@ -166,21 +224,84 @@ func (s *splitter) flush() {
 		if len(pages) == 0 || pages[len(pages)-1] != p.page {
 			pages = append(pages, p.page)
 		}
+		if !seenType[p.btype] {
+			seenType[p.btype] = true
+			types = append(types, string(p.btype))
+		}
+		switch p.btype {
+		case ir.Table:
+			hasTable = true
+		case ir.Code:
+			hasCode = true
+		}
 	}
 	text := sb.String()
-	s.chunks = append(s.chunks, Chunk{
-		ID:          fmt.Sprintf("c%d", len(s.chunks)),
-		Text:        text,
-		HeadingPath: path,
-		Pages:       pages,
-		BlockIDs:    ids,
-		Chars:       len(text),
-	})
+	sum := sha256.Sum256([]byte(text))
+
+	c := Chunk{
+		ID:            fmt.Sprintf("c%d", len(s.chunks)),
+		Text:          text,
+		DocumentID:    s.docID,
+		DocumentTitle: s.docTitle,
+		HeadingPath:   path,
+		Pages:         pages,
+		BlockIDs:      ids,
+		BlockTypes:    types,
+		HasTable:      hasTable,
+		HasCode:       hasCode,
+		Chars:         len(text),
+		Tokens:        (len(text) + 3) / 4,
+		OverlapChars:  overlapChars,
+		Language:      s.language,
+		ContentHash:   hex.EncodeToString(sum[:8]),
+	}
+	if len(path) > 0 {
+		c.Section = path[len(path)-1]
+		c.Anchor = ir.Slug(c.Section)
+	}
+	if len(pages) > 0 {
+		c.PageStart = pages[0]
+		c.PageEnd = pages[len(pages)-1]
+	}
+	c.BBox = s.unionBBox()
+	s.chunks = append(s.chunks, c)
+
 	if s.opts.Overlap > 0 {
 		s.carry = tailSentences(s.pending[len(s.pending)-1].text, s.opts.Overlap)
 	}
 	s.pending = nil
 	s.pendingN = 0
+}
+
+// unionBBox returns the bounding box enclosing the pending blocks when they
+// all lie on one page (so it maps to that page's image); otherwise nil.
+func (s *splitter) unionBBox() *ir.BBox {
+	var page int
+	var x0, y0, x1, y1 float64
+	found := false
+	for _, p := range s.pending {
+		if p.bbox == nil {
+			continue
+		}
+		if !found {
+			page = p.page
+			x0, y0 = p.bbox.X, p.bbox.Y
+			x1, y1 = p.bbox.X+p.bbox.W, p.bbox.Y+p.bbox.H
+			found = true
+			continue
+		}
+		if p.page != page {
+			return nil // spans pages — a single bbox is meaningless
+		}
+		x0 = min(x0, p.bbox.X)
+		y0 = min(y0, p.bbox.Y)
+		x1 = max(x1, p.bbox.X+p.bbox.W)
+		y1 = max(y1, p.bbox.Y+p.bbox.H)
+	}
+	if !found {
+		return nil
+	}
+	return &ir.BBox{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
 func (s *splitter) setHeading(level int, text string) {

@@ -332,6 +332,9 @@ func (m *Manager) finalize(doc *ir.Document, format ir.Format, data []byte, mode
 	// arrays; blocks keep an ImageRef plus metadata.
 	doc.CollectImages()
 	setCustom(doc, "parse_mode", mode)
+	// Middle-end analysis passes: statistics, section outline, diagnostics.
+	// Runs after ocr_engine/parse_mode are recorded so stats can read them.
+	doc.Analyze()
 }
 
 func setCustom(doc *ir.Document, key string, val any) {
