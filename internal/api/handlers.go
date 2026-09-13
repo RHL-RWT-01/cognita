@@ -343,7 +343,7 @@ func (s *Server) buildParseResponse(doc *ir.Document, include map[string]bool, s
 			if page.Preview != nil && len(page.Preview.Data) > 0 {
 				source = "original"
 			}
-			data, mime, err := render.Page(page, render.Options{}).Encode()
+			data, mime, err := render.Page(page, render.Options{Fonts: doc.Fonts}).Encode()
 			if err != nil {
 				s.log.Error("page render failed", "page", page.Number, "error", err)
 				continue
@@ -363,7 +363,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	format := r.URL.Query().Get("format")
 	exp, ok := s.exporters[format]
 	if !ok {
-		writeError(w, badRequestf("unknown export format %q (available: json, markdown, text)", format))
+		writeError(w, badRequestf("unknown export format %q (available: json, markdown, text, html, csv)", format))
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, s.maxUpload))

@@ -79,7 +79,7 @@ func authExempt(r *http.Request) bool {
 		return true
 	}
 	return r.Method == http.MethodGet &&
-		(p == "/health" || p == "/metrics" || p == "/" || p == "/logo.png" || p == "/v1/ocr/languages")
+		(p == "/health" || p == "/metrics" || p == "/" || p == "/logo.png" || p == "/v1/ocr/languages" || p == "/v1/schema")
 }
 
 // withAuth enforces API-key authentication on every route except the

@@ -27,6 +27,10 @@ type Options struct {
 	// Scale is pixels per point (default 2 - a US-Letter page becomes
 	// 1224×1584 px).
 	Scale float64
+	// Fonts are the document's embedded font programs (ir.Document.Fonts).
+	// When present, born-digital pages that carry positioned text runs are
+	// rendered with these real typefaces instead of the bitmap font.
+	Fonts []*ir.FontProgram
 }
 
 func (o Options) withDefaults() Options {
@@ -72,11 +76,19 @@ func Page(p *ir.Page, opts Options) *Result {
 	// Draw at a supersampled scale and box-downsample for anti-aliasing:
 	// the 1-bit bitmap font is otherwise jagged at final resolution.
 	ss := supersample
+	scale := opts.Scale * float64(ss)
 	var img *image.RGBA
-	if hasGeometry(p) {
-		img = drawGeometric(p, opts.Scale*float64(ss))
-	} else {
-		img = drawFlow(p, opts.Scale*float64(ss))
+	switch {
+	case hasGeometry(p) && len(p.TextRuns) > 0:
+		if faces := buildFaces(opts.Fonts); len(faces) > 0 {
+			img = drawFidelity(p, faces, scale)
+		} else {
+			img = drawGeometric(p, scale)
+		}
+	case hasGeometry(p):
+		img = drawGeometric(p, scale)
+	default:
+		img = drawFlow(p, scale)
 	}
 	img = imaging.Downsample(img, ss)
 	return &Result{MIME: "image/png", Image: img}

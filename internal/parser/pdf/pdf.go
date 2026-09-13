@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"time"
 
@@ -44,6 +45,7 @@ func (*Parser) Parse(ctx context.Context, data []byte) (res *parser.Result, err 
 	}
 
 	out := &primitive.Document{Metadata: doc.info()}
+	fontProgs := map[string]primitive.FontProgram{}
 	for i, p := range pages {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -60,9 +62,39 @@ func (*Parser) Parse(ctx context.Context, data []byte) (res *parser.Result, err 
 		page.VRules = in.vrules
 		page.Highlights = in.highlights
 		doc.annotDecorations(p, in, page)
+		collectFontPrograms(in, fontProgs)
 		out.Pages = append(out.Pages, page)
 	}
+	out.Fonts = sortedFontPrograms(fontProgs)
 	return &parser.Result{Primitives: out}, nil
+}
+
+// collectFontPrograms gathers embedded font programs loaded while running a
+// page, deduped by ref across the document.
+func collectFontPrograms(in *interpreter, dst map[string]primitive.FontProgram) {
+	for _, f := range in.fonts {
+		if f == nil || len(f.program) == 0 || f.ref == "" {
+			continue
+		}
+		if _, ok := dst[f.ref]; ok {
+			continue
+		}
+		dst[f.ref] = primitive.FontProgram{Ref: f.ref, Format: f.programFormat, Data: f.program}
+	}
+}
+
+// sortedFontPrograms returns the collected programs in a deterministic order
+// (by ref), so the IR — and the document's content-hash ID — stay stable.
+func sortedFontPrograms(m map[string]primitive.FontProgram) []primitive.FontProgram {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make([]primitive.FontProgram, 0, len(m))
+	for _, fp := range m {
+		out = append(out, fp)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Ref < out[j].Ref })
+	return out
 }
 
 // annotDecorations converts text-markup annotations (/Highlight,

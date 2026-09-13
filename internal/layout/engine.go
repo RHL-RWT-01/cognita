@@ -28,7 +28,11 @@ func (e *Engine) Analyze(pd *primitive.Document) (*ir.Document, error) {
 	doc := &ir.Document{
 		Metadata: mapMetadata(pd.Metadata),
 		Pages:    make([]*ir.Page, 0, len(pd.Pages)),
+		Fonts:    mapFontPrograms(pd.Fonts),
 	}
+	// The high-fidelity text layer is only worth carrying when the source
+	// embedded fonts to render it with.
+	keepRuns := len(doc.Fonts) > 0
 
 	// Line-group every page first: header/footer detection needs the whole
 	// document before pages can be classified.
@@ -57,12 +61,52 @@ func (e *Engine) Analyze(pd *primitive.Document) (*ir.Document, error) {
 				Data:   pv.Data,
 			}
 		}
+		if keepRuns {
+			page.TextRuns = textRuns(p.Fragments)
+		}
 		page.Blocks = e.analyzePage(p, pageLines[i], bodySize, tiers, furniture)
 		doc.Pages = append(doc.Pages, page)
 	}
 	doc.Metadata.PageCount = len(doc.Pages)
 	doc.AssignIDs()
 	return doc, nil
+}
+
+// mapFontPrograms converts primitive font programs into their IR form.
+func mapFontPrograms(fp []primitive.FontProgram) []*ir.FontProgram {
+	if len(fp) == 0 {
+		return nil
+	}
+	out := make([]*ir.FontProgram, 0, len(fp))
+	for _, f := range fp {
+		if len(f.Data) == 0 || f.Ref == "" {
+			continue
+		}
+		out = append(out, &ir.FontProgram{Ref: f.Ref, Format: f.Format, Data: f.Data})
+	}
+	return out
+}
+
+// textRuns captures each positioned fragment as a high-fidelity text run.
+func textRuns(frags []primitive.Fragment) []*ir.TextRun {
+	if len(frags) == 0 {
+		return nil
+	}
+	out := make([]*ir.TextRun, 0, len(frags))
+	for _, f := range frags {
+		if f.Text == "" {
+			continue
+		}
+		out = append(out, &ir.TextRun{
+			X:        f.X,
+			Baseline: f.Baseline,
+			FontSize: f.FontSize,
+			FontRef:  f.FontRef,
+			Color:    f.Color,
+			Text:     f.Text,
+		})
+	}
+	return out
 }
 
 // analyzePage produces the ordered blocks of one page.

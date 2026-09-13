@@ -58,6 +58,7 @@ func (d *Document) Analyze() {
 	d.Metadata.Stats = d.computeStats()
 	d.Outline = d.buildOutline()
 	d.Diagnostics = d.computeDiagnostics()
+	d.Edges = d.buildEdges()
 }
 
 func (d *Document) computeStats() *Stats {

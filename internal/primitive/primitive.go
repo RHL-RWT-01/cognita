@@ -18,6 +18,22 @@ type Document struct {
 	// "created", "modified" - dates in RFC 3339).
 	Metadata map[string]string
 	Pages    []*Page
+	// Fonts holds embedded font programs referenced by fragments' FontRef,
+	// deduped across the document. Consumed by the renderer to reconstruct
+	// pages with the original glyph outlines.
+	Fonts []FontProgram
+}
+
+// FontProgram is an embedded font file (TrueType, OpenType, or bare CFF)
+// extracted verbatim from the source so pages can be re-rendered with the
+// document's own typefaces.
+type FontProgram struct {
+	// Ref is the stable key fragments use to select this program (the raw,
+	// subset-qualified BaseFont name for PDF).
+	Ref string
+	// Format is one of "truetype", "opentype", "cff".
+	Format string
+	Data   []byte
 }
 
 // Page holds the primitives of one page.
@@ -49,6 +65,9 @@ type Fragment struct {
 	// Baseline is the Y coordinate of the text baseline (top-left origin).
 	Baseline float64
 	FontName string
+	// FontRef selects the embedded program in Document.Fonts to render this
+	// run with (empty when the font is not embedded).
+	FontRef  string
 	FontSize float64
 	Bold     bool
 	Italic   bool

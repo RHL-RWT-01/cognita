@@ -156,7 +156,7 @@ func (s *Server) handleExportDocument(w http.ResponseWriter, r *http.Request) {
 	format := r.URL.Query().Get("format")
 	exp, okf := s.exporters[format]
 	if !okf {
-		writeError(w, badRequestf("unknown export format %q (available: json, markdown, text, html)", format))
+		writeError(w, badRequestf("unknown export format %q (available: json, markdown, text, html, csv)", format))
 		return
 	}
 	w.Header().Set("Content-Type", exp.ContentType())
@@ -189,7 +189,7 @@ func (s *Server) handlePageImage(w http.ResponseWriter, r *http.Request) {
 			message: fmt.Sprintf("page %q not found (document has %d pages)", r.PathValue("page"), len(doc.Pages))})
 		return
 	}
-	opts := render.Options{}
+	opts := render.Options{Fonts: doc.Fonts}
 	if v, err := strconv.ParseFloat(r.URL.Query().Get("scale"), 64); err == nil {
 		opts.Scale = v
 	}

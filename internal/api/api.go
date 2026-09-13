@@ -14,6 +14,7 @@ import (
 	"github.com/cognita/cognita/internal/apikey"
 	"github.com/cognita/cognita/internal/document"
 	"github.com/cognita/cognita/internal/exporter"
+	csvexp "github.com/cognita/cognita/internal/exporter/csv"
 	htmlexp "github.com/cognita/cognita/internal/exporter/html"
 	jsonexp "github.com/cognita/cognita/internal/exporter/json"
 	"github.com/cognita/cognita/internal/exporter/markdown"
@@ -104,7 +105,7 @@ func NewServer(m *document.Manager, opts Options) *Server {
 		log:          opts.Logger,
 		metrics:      newAPIMetrics(),
 	}
-	for _, e := range []exporter.Exporter{jsonexp.New(), markdown.New(), text.New(), htmlexp.New()} {
+	for _, e := range []exporter.Exporter{jsonexp.New(), markdown.New(), text.New(), htmlexp.New(), csvexp.New()} {
 		s.exporters[e.Name()] = e
 	}
 	return s
@@ -117,6 +118,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /metrics", s.handleMetrics)
 	mux.HandleFunc("GET /version", s.handleVersion)
 	mux.HandleFunc("GET /v1/ocr/languages", s.handleLanguages)
+	mux.HandleFunc("GET /v1/schema", s.handleSchema)
 	mux.HandleFunc("POST /v1/parse", s.handleParse)
 	mux.HandleFunc("POST /v1/export", s.handleExport)
 	mux.HandleFunc("POST /v1/chunk", s.handleChunk)
@@ -127,6 +129,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/documents/{id}/export", s.handleExportDocument)
 	mux.HandleFunc("GET /v1/documents/{id}/chunks", s.handleChunkDocument)
 	mux.HandleFunc("GET /v1/documents/{id}/pages/{page}/image", s.handlePageImage)
+	mux.HandleFunc("GET /v1/documents/{id}/sourcemap", s.handleSourceMap)
+	mux.HandleFunc("GET /v1/documents/{id}/locate", s.handleLocate)
+	mux.HandleFunc("POST /v1/documents/{id}/query", s.handleQuery)
 	// Asynchronous parse jobs (submit, poll, fetch result).
 	mux.HandleFunc("POST /v1/jobs", s.handleCreateJob)
 	mux.HandleFunc("GET /v1/jobs", s.handleListJobs)

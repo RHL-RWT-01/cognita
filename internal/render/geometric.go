@@ -12,12 +12,25 @@ import (
 func drawGeometric(p *ir.Page, s float64) *image.RGBA {
 	img := newCanvas(int(p.Width*s), int(p.Height*s))
 	for _, b := range p.Blocks {
-		drawGeometricBlock(img, p, b, s)
+		drawGeometricBlock(img, p, b, s, false)
 	}
 	return img
 }
 
-func drawGeometricBlock(img *image.RGBA, p *ir.Page, b *ir.Block, s float64) {
+// drawGeometricGraphics renders only the non-text content of a page (images,
+// table grids). It is the base layer of the high-fidelity path, over which
+// positioned text runs are painted with the document's embedded fonts.
+func drawGeometricGraphics(p *ir.Page, s float64) *image.RGBA {
+	img := newCanvas(int(p.Width*s), int(p.Height*s))
+	for _, b := range p.Blocks {
+		drawGeometricBlock(img, p, b, s, true)
+	}
+	return img
+}
+
+// drawGeometricBlock draws one block. When skipText is set, text (block text
+// and table cell text) is omitted so it can be drawn from positioned runs.
+func drawGeometricBlock(img *image.RGBA, p *ir.Page, b *ir.Block, s float64, skipText bool) {
 	if b.BBox != nil {
 		rect := image.Rect(
 			int(b.BBox.X*s), int(b.BBox.Y*s),
@@ -27,13 +40,15 @@ func drawGeometricBlock(img *image.RGBA, p *ir.Page, b *ir.Block, s float64) {
 		case ir.Image:
 			drawImageBlock(img, p, b, rect)
 		case ir.Table:
-			drawGeometricTable(img, b, rect, s)
+			drawGeometricTable(img, b, rect, s, skipText)
 		default:
-			drawGeometricText(img, b, rect, s)
+			if !skipText {
+				drawGeometricText(img, b, rect, s)
+			}
 		}
 	}
 	for _, c := range b.Children {
-		drawGeometricBlock(img, p, c, s)
+		drawGeometricBlock(img, p, c, s, skipText)
 	}
 }
 
@@ -64,8 +79,9 @@ func drawGeometricText(img *image.RGBA, b *ir.Block, rect image.Rectangle, s flo
 	}
 }
 
-// drawGeometricTable draws the grid and cell text inside the table's box.
-func drawGeometricTable(img *image.RGBA, b *ir.Block, rect image.Rectangle, s float64) {
+// drawGeometricTable draws the grid and (unless skipText) cell text inside
+// the table's box.
+func drawGeometricTable(img *image.RGBA, b *ir.Block, rect image.Rectangle, s float64, skipText bool) {
 	td := b.TableData
 	if td == nil || len(td.Rows) == 0 {
 		return
@@ -92,6 +108,9 @@ func drawGeometricTable(img *image.RGBA, b *ir.Block, rect image.Rectangle, s fl
 		for y := rect.Min.Y; y < rect.Max.Y; y++ {
 			setPx(img, x, y, colBorder)
 		}
+	}
+	if skipText {
+		return
 	}
 	size := 9.0 * s
 	cell := size / font.EmRows

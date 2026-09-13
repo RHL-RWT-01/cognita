@@ -20,8 +20,15 @@ const (
 	FormatImage Format = "image" // PNG, JPEG, GIF - scanned pages, photos
 )
 
+// IRVersion is the semantic version of the IR schema. It is stamped on every
+// Document so SDKs and downstream consumers can pin to and validate against a
+// known shape — the IR is Cognita's stable "compiler target" / ABI.
+const IRVersion = "1.0.0"
+
 // Document is the root of the IR.
 type Document struct {
+	// IRVersion is the IR schema version this document conforms to.
+	IRVersion string `json:"ir_version,omitempty"`
 	// ID is a deterministic identifier for the document (content hash).
 	ID string `json:"id"`
 	// SourceFormat records the original file format. Informational only.
@@ -35,6 +42,26 @@ type Document struct {
 	// parse: low-confidence regions, likely-missed structure, etc. Populated
 	// by Analyze.
 	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
+	// Edges are resolved cross-references between blocks (a "Figure 3" mention
+	// to the figure, a caption to its figure/table). The reading-order flow
+	// plus these edges make the document a navigable graph. Populated by Analyze.
+	Edges []Edge `json:"edges,omitempty"`
+	// Fonts holds the embedded font programs referenced by page TextRuns'
+	// FontRef, so the renderer can reconstruct born-digital pages with the
+	// document's own typefaces. Present only when the source embedded fonts.
+	Fonts []*FontProgram `json:"fonts,omitempty"`
+}
+
+// FontProgram is an embedded font file (TrueType, OpenType, or bare CFF)
+// carried alongside the IR so pages can be rendered with their original
+// glyph outlines rather than a substitute face.
+type FontProgram struct {
+	// Ref is the key TextRun.FontRef uses to select this program.
+	Ref string `json:"ref"`
+	// Format is one of "truetype", "opentype", "cff".
+	Format string `json:"format,omitempty"`
+	// Data is the raw font program (base64 in JSON).
+	Data []byte `json:"data,omitempty"`
 }
 
 // Metadata holds document-level metadata. Well-known fields are typed;
@@ -79,6 +106,30 @@ type Page struct {
 	// pages have no stored preview; the page renderer (internal/render)
 	// produces one on demand.
 	Preview *ImageData `json:"preview,omitempty"`
+	// TextRuns are the page's positioned text fragments captured verbatim
+	// from the source (exact baseline, position, size, color, and the font
+	// they were set in). They are the high-fidelity reconstruction layer:
+	// the renderer draws them with the embedded fonts (Document.Fonts) to
+	// reproduce the original page, independent of how blocks grouped the text.
+	// Present only for born-digital pages that carry positioned text.
+	TextRuns []*TextRun `json:"text_runs,omitempty"`
+}
+
+// TextRun is one positioned run of text on a page (typically one show-text
+// operation: a word or a short span on a single baseline).
+type TextRun struct {
+	// X is the left edge of the run in page units (top-left origin).
+	X float64 `json:"x"`
+	// Baseline is the Y of the text baseline in page units.
+	Baseline float64 `json:"baseline"`
+	// FontSize is the on-page em size in points.
+	FontSize float64 `json:"font_size"`
+	// FontRef selects the embedded program in Document.Fonts; empty when the
+	// run's font was not embedded (the renderer substitutes a face).
+	FontRef string `json:"font_ref,omitempty"`
+	// Color is "#rrggbb" if known.
+	Color string `json:"color,omitempty"`
+	Text  string `json:"text"`
 }
 
 // PageImage is one content image of a page: payload, placement and the

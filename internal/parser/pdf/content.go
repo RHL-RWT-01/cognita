@@ -406,6 +406,7 @@ func (in *interpreter) showText(elems []Object) {
 			Height:   height,
 			Baseline: baseline,
 			FontName: fontDisplayName(in.gs.font, in.gs.fontName),
+			FontRef:  in.gs.font.embeddedRef(),
 			FontSize: effSize,
 			// Render mode 2 (fill + stroke) is the classic faux-bold.
 			Bold:   in.gs.font.bold || in.gs.renderMode == 2,

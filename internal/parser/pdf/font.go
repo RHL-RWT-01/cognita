@@ -7,9 +7,17 @@ import (
 // font is the decoded form of a font resource: everything the content
 // interpreter needs to turn show-text strings into Unicode and advances.
 type font struct {
-	name   string
+	name string
+	// ref is the raw, subset-qualified BaseFont name — a stable key that
+	// selects this font's embedded program for rendering.
+	ref    string
 	bold   bool
 	italic bool
+	// program is the embedded font file (FontFile2/FontFile3) verbatim, kept
+	// so the renderer can reconstruct pages with the original outlines;
+	// programFormat is "truetype", "opentype", or "cff".
+	program       []byte
+	programFormat string
 	// type0 fonts consume 2-byte codes (Identity-H/V assumed).
 	type0 bool
 	// widths maps character code (simple) or CID (type0) to glyph-space
@@ -37,6 +45,7 @@ func (d *document) loadFont(dict Dict) *font {
 		widths:       map[int]float64{},
 	}
 	base, _ := dict.name(d, "BaseFont")
+	f.ref = string(base)
 	f.name = stripSubsetPrefix(string(base))
 	lower := strings.ToLower(f.name)
 	f.bold = strings.Contains(lower, "bold") || strings.Contains(lower, "black") || strings.Contains(lower, "heavy") ||
@@ -198,6 +207,7 @@ func (d *document) parseCIDWidths(arr Array, f *font) {
 }
 
 func (d *document) applyDescriptor(desc Dict, f *font) {
+	d.captureFontProgram(desc, f)
 	const (
 		flagItalic    = 1 << 6
 		flagForceBold = 1 << 18
@@ -218,6 +228,30 @@ func (d *document) applyDescriptor(desc Dict, f *font) {
 	}
 }
 
+// captureFontProgram retains the embedded font file from a FontDescriptor so
+// the renderer can draw the document's own glyphs. FontFile2 is raw TrueType;
+// FontFile3 is CFF unless its /Subtype marks it OpenType.
+func (d *document) captureFontProgram(desc Dict, f *font) {
+	if f.program != nil {
+		return
+	}
+	if stm, ok := desc.stream(d, "FontFile2"); ok {
+		if data, err := d.decodeStream(stm); err == nil && len(data) > 0 {
+			f.program, f.programFormat = data, "truetype"
+			return
+		}
+	}
+	if stm, ok := desc.stream(d, "FontFile3"); ok {
+		if data, err := d.decodeStream(stm); err == nil && len(data) > 0 {
+			f.program = data
+			f.programFormat = "cff"
+			if st, ok := stm.Dict.name(d, "Subtype"); ok && string(st) == "OpenType" {
+				f.programFormat = "opentype"
+			}
+		}
+	}
+}
+
 func stripSubsetPrefix(name string) string {
 	// Subset fonts are named like "ABCDEF+Times-Roman".
 	if len(name) > 7 && name[6] == '+' {
@@ -233,6 +267,15 @@ func stripSubsetPrefix(name string) string {
 		}
 	}
 	return name
+}
+
+// embeddedRef returns the font's program ref when an embedded program was
+// captured, else "" (so fragments only reference renderable fonts).
+func (f *font) embeddedRef() string {
+	if f == nil || len(f.program) == 0 {
+		return ""
+	}
+	return f.ref
 }
 
 // decodedRun is one character code decoded from a show-text string.
