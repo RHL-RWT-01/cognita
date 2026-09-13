@@ -33,8 +33,8 @@ func (o Options) withDefaults() Options {
 	if o.Scale <= 0 {
 		o.Scale = 2
 	}
-	if o.Scale > 4 {
-		o.Scale = 4
+	if o.Scale > 6 {
+		o.Scale = 6 // headroom for high-DPI page viewers/zoom
 	}
 	return o
 }
