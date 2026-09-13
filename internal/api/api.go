@@ -132,6 +132,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/documents/{id}/sourcemap", s.handleSourceMap)
 	mux.HandleFunc("GET /v1/documents/{id}/locate", s.handleLocate)
 	mux.HandleFunc("POST /v1/documents/{id}/query", s.handleQuery)
+	mux.HandleFunc("GET /v1/documents/{id}/context", s.handleContext)
+	mux.HandleFunc("POST /v1/documents/{id}/transform", s.handleTransform)
+	mux.HandleFunc("GET /v1/documents/{id}/fidelity", s.handleFidelity)
 	// Asynchronous parse jobs (submit, poll, fetch result).
 	mux.HandleFunc("POST /v1/jobs", s.handleCreateJob)
 	mux.HandleFunc("GET /v1/jobs", s.handleListJobs)

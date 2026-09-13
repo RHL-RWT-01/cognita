@@ -37,6 +37,113 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleContext packs the highest-value blocks of a document into a token
+// budget and returns them in reading order with citations — a grounded,
+// model-ready context window. GET /v1/documents/{id}/context?max_tokens=&
+// heading_path=&page=&contains=&type=. The focus params (optional) restrict
+// eligible content; heading breadcrumbs are always kept for coherence.
+func (s *Server) handleContext(w http.ResponseWriter, r *http.Request) {
+	doc, ok := s.storedDoc(w, r)
+	if !ok {
+		return
+	}
+	opts := ir.ContextOptions{}
+	if v := r.URL.Query().Get("max_tokens"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			writeError(w, badRequestf("invalid max_tokens %q (want a positive integer)", v))
+			return
+		}
+		opts.MaxTokens = n
+	}
+	if focus := contextFocus(r); focus != nil {
+		opts.Focus = focus
+	}
+	writeJSON(w, http.StatusOK, doc.PackContext(opts))
+}
+
+// contextFocus builds an optional focus selector from query params, or nil
+// when none are set.
+func contextFocus(r *http.Request) *ir.Selector {
+	q := r.URL.Query()
+	sel := ir.Selector{
+		HeadingPath: strings.TrimSpace(q.Get("heading_path")),
+		Contains:    strings.TrimSpace(q.Get("contains")),
+	}
+	for _, t := range q["type"] {
+		if t = strings.TrimSpace(t); t != "" {
+			sel.Type = append(sel.Type, ir.BlockType(t))
+		}
+	}
+	if p := q.Get("page"); p != "" {
+		if n, err := strconv.Atoi(p); err == nil && n > 0 {
+			sel.Page = []int{n}
+		}
+	}
+	if sel.HeadingPath == "" && sel.Contains == "" && len(sel.Type) == 0 && len(sel.Page) == 0 {
+		return nil
+	}
+	return &sel
+}
+
+// handleTransform recompiles a stored document through a deterministic IR→IR
+// pipeline and returns the result as IR or an exported format:
+//
+//	POST /v1/documents/{id}/transform
+//	{ "operations": [ {"op":"drop_furniture"}, ... ], "output": "ir"|"markdown"|"text" }
+func (s *Server) handleTransform(w http.ResponseWriter, r *http.Request) {
+	doc, ok := s.storedDoc(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Operations []ir.Transform `json:"operations"`
+		Output     string         `json:"output"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+			writeError(w, badRequestf("invalid transform JSON: %v", err))
+			return
+		}
+	}
+	result, err := doc.Transform(req.Operations)
+	if err != nil {
+		writeError(w, badRequestf("%v", err))
+		return
+	}
+	switch req.Output {
+	case "", "ir":
+		writeJSON(w, http.StatusOK, map[string]any{
+			"document_id": doc.ID,
+			"operations":  len(req.Operations),
+			"document":    result,
+		})
+	case "markdown", "text", "json":
+		exp, ok := s.exporters[req.Output]
+		if !ok {
+			writeError(w, badRequestf("unknown output %q", req.Output))
+			return
+		}
+		w.Header().Set("Content-Type", exp.ContentType())
+		if err := exp.Export(result, w); err != nil {
+			s.log.Error("transform export failed", "output", req.Output, "error", err)
+		}
+	default:
+		writeError(w, badRequestf("unknown output %q (want ir, markdown, text, or json)", req.Output))
+	}
+}
+
+// handleFidelity returns the document's reconstruction fidelity report — a
+// deterministic 0..1 quality score plus per-page breakdown and the concrete
+// issues (low confidence, OCR gaps, broken refs) that hold it back.
+func (s *Server) handleFidelity(w http.ResponseWriter, r *http.Request) {
+	doc, ok := s.storedDoc(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, doc.Fidelity())
+}
+
 // handleSchema serves the IR JSON Schema so SDKs can validate and pin to it.
 func (s *Server) handleSchema(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/schema+json; charset=utf-8")
