@@ -106,6 +106,24 @@ func parseOptions(r *http.Request, langs string) (document.ProcessOptions, error
 	return document.ProcessOptions{Mode: mode, LanguageHint: langs, Instructions: instructions}, nil
 }
 
+// recordUsage bumps the caller's daily rate-limit counter (per API key for
+// programmatic callers, per user for the console). Call once per successful,
+// quota-consuming parse. Best-effort: a counter error never fails the request.
+func (s *Server) recordUsage(r *http.Request) {
+	s.recordUsageFor(apiKeyFromContext(r.Context()), userIDFromContext(r.Context()))
+}
+
+func (s *Server) recordUsageFor(apiKey, userID string) {
+	if s.account == nil || (apiKey == "" && userID == "") {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.account.RecordUsage(ctx, apiKey, userID); err != nil {
+		s.log.Error("recording usage", "error", err)
+	}
+}
+
 // recordParse writes a best-effort per-key parse audit event. It runs off the
 // request path and never affects the response.
 func (s *Server) recordParse(r *http.Request, doc *ir.Document, filename, langs string, size int, start time.Time) {
@@ -280,6 +298,7 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 			s.metrics.parseSeconds.Observe(time.Since(start).Seconds(), string(doc.SourceFormat), mode)
 		}
 		s.recordParse(r, doc, filename, langs, len(data), start)
+		s.recordUsage(r)
 	}
 
 	resp, err := s.buildParseResponse(doc, include, r.URL.Query().Get("image_data") == "omit")

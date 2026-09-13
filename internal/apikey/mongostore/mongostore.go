@@ -24,6 +24,7 @@ type Store struct {
 	parseColl   *mongo.Collection
 	userColl    *mongo.Collection
 	sessionColl *mongo.Collection
+	limitsColl  *mongo.Collection
 }
 
 // Config configures a Store.
@@ -37,6 +38,8 @@ type Config struct {
 	UserCollection string
 	// SessionCollection stores session tokens (default: sessions).
 	SessionCollection string
+	// LimitCollection stores per-subject daily usage counters (default: limits).
+	LimitCollection string
 }
 
 func (c Config) withDefaults() Config {
@@ -57,6 +60,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.SessionCollection == "" {
 		c.SessionCollection = "sessions"
+	}
+	if c.LimitCollection == "" {
+		c.LimitCollection = "limits"
 	}
 	return c
 }
@@ -82,6 +88,7 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 		parseColl:   db.Collection(cfg.ParseCollection),
 		userColl:    db.Collection(cfg.UserCollection),
 		sessionColl: db.Collection(cfg.SessionCollection),
+		limitsColl:  db.Collection(cfg.LimitCollection),
 	}, nil
 }
 

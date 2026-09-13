@@ -79,6 +79,26 @@ type Store interface {
 	UserIDByKeyHash(ctx context.Context, keyHash string) (string, error) // ErrNotFound if not a live user key
 
 	CountUserParsesSince(ctx context.Context, userID string, since time.Time) (int, error)
+
+	// Daily rate-limit counters, keyed by an opaque subject ("key:<hash>" or
+	// "user:<id>") and a UTC day ("2006-01-02"), stored in the limits
+	// collection.
+	UsageCount(ctx context.Context, subject, day string) (int, error)
+	IncrementUsage(ctx context.Context, e UsageEvent) error
+}
+
+// UsageEvent records one unit of daily usage for a rate-limit subject.
+type UsageEvent struct {
+	// Subject is the bucket id: "key:<hash>" for API-key usage, "user:<id>"
+	// for console/session usage.
+	Subject string
+	// UserID is the owning account (the key's owner, or the session user).
+	UserID string
+	// KeyHash is set for key subjects so the store can denormalize the key's
+	// masked prefix onto the counter row.
+	KeyHash string
+	// Day is the UTC day the usage falls in ("2006-01-02").
+	Day string
 }
 
 // Service wires the storage layer to the account operations.
@@ -246,11 +266,54 @@ func (s *Service) UserForKey(ctx context.Context, apiKey string) (string, error)
 	return uid, err
 }
 
-// UsageToday reports how many parses the user has spent since UTC midnight
-// and the configured limit.
-func (s *Service) UsageToday(ctx context.Context, userID string) (used, limit int, err error) {
-	used, err = s.store.CountUserParsesSince(ctx, userID, utcMidnight())
+// resolveOwner determines the account the daily quota is charged to. Both an
+// API key and a session resolve to the owning user, so the ENFORCED bucket is
+// per account: it cannot be reset by rotating the key or minting new keys, and
+// the console (session) and the account's key(s) draw from the same daily cap.
+// Operator/legacy keys with no owner are unlimited (ok=false).
+func (s *Service) resolveOwner(ctx context.Context, apiKey, userID string) (owner string, ok bool) {
+	if apiKey != "" {
+		owner, _ = s.UserForKey(ctx, apiKey)
+		if owner == "" {
+			return "", false // operator/legacy key — not rate-limited
+		}
+		return owner, true
+	}
+	if userID != "" {
+		return userID, true
+	}
+	return "", false
+}
+
+// UsageToday reports today's usage and the configured limit for the account
+// behind the request (the API key's owner, or the session user). A zero limit
+// means "not limited" (no subject, or accounts disabled).
+func (s *Service) UsageToday(ctx context.Context, apiKey, userID string) (used, limit int, err error) {
+	owner, ok := s.resolveOwner(ctx, apiKey, userID)
+	if !ok {
+		return 0, 0, nil
+	}
+	used, err = s.store.UsageCount(ctx, "user:"+owner, utcDay())
 	return used, s.dailyLimit, err
+}
+
+// RecordUsage charges one parse to the account's daily quota. The enforced
+// counter is per account ("user:<owner>") so rotating keys can't earn a fresh
+// allowance; a per-key row ("key:<hash>") is also kept for visibility.
+func (s *Service) RecordUsage(ctx context.Context, apiKey, userID string) error {
+	owner, ok := s.resolveOwner(ctx, apiKey, userID)
+	if !ok {
+		return nil
+	}
+	day := utcDay()
+	if err := s.store.IncrementUsage(ctx, UsageEvent{Subject: "user:" + owner, UserID: owner, Day: day}); err != nil {
+		return err
+	}
+	if apiKey != "" {
+		// Best-effort per-key breakdown; never blocks the request.
+		_ = s.store.IncrementUsage(ctx, UsageEvent{Subject: "key:" + hashSecret(apiKey), UserID: owner, KeyHash: hashSecret(apiKey), Day: day})
+	}
+	return nil
 }
 
 func (s *Service) startSession(ctx context.Context, userID string) (string, error) {
@@ -287,4 +350,9 @@ func hashSecret(s string) string {
 func utcMidnight() time.Time {
 	now := time.Now().UTC()
 	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// utcDay is the current UTC calendar day, the window key for rate limits.
+func utcDay() string {
+	return time.Now().UTC().Format("2006-01-02")
 }

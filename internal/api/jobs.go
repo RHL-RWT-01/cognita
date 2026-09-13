@@ -64,6 +64,10 @@ func (s *Server) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 	if s.metrics != nil {
 		s.metrics.jobs.Inc("enqueued")
 	}
+	// Charge the quota at submission (the request still carries the key/session
+	// here; the worker runs later without them). The parse audit is still
+	// written by the worker.
+	s.recordUsage(r)
 	w.Header().Set("Location", "/v1/jobs/"+job.ID)
 	writeJSON(w, http.StatusAccepted, job)
 }

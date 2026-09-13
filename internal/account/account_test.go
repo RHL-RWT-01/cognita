@@ -19,6 +19,7 @@ type fakeStore struct {
 	keyOwner  map[string]string // keyHash -> userID
 	keysByID  map[string][]Key  // userID -> keys
 	parses    map[string][]time.Time
+	usage     map[string]int // subject:day -> count
 	seq       int
 }
 
@@ -38,7 +39,17 @@ func newFakeStore() *fakeStore {
 		keyOwner:  map[string]string{},
 		keysByID:  map[string][]Key{},
 		parses:    map[string][]time.Time{},
+		usage:     map[string]int{},
 	}
+}
+
+func (f *fakeStore) UsageCount(_ context.Context, subject, day string) (int, error) {
+	return f.usage[subject+":"+day], nil
+}
+
+func (f *fakeStore) IncrementUsage(_ context.Context, e UsageEvent) error {
+	f.usage[e.Subject+":"+e.Day]++
+	return nil
 }
 
 func (f *fakeStore) id() string { f.seq++; return "id" + strconv.Itoa(f.seq) }
@@ -269,19 +280,54 @@ func TestUsageAndDailyLimit(t *testing.T) {
 	ctx := context.Background()
 
 	u, _, _ := svc.Signup(ctx, "u@example.com", "password1")
-	used, limit, err := svc.UsageToday(ctx, u.ID)
+	used, limit, err := svc.UsageToday(ctx, "", u.ID)
 	if err != nil || used != 0 || limit != DefaultDailyLimit {
 		t.Fatalf("initial usage: used=%d limit=%d err=%v", used, limit, err)
 	}
 
-	// Record today's + one from yesterday; only today's count.
-	store.parses[u.ID] = []time.Time{
-		time.Now().UTC(),
-		time.Now().UTC(),
-		time.Now().UTC().Add(-48 * time.Hour),
-	}
-	used, _, _ = svc.UsageToday(ctx, u.ID)
+	// Two console parses count against the user bucket.
+	_ = svc.RecordUsage(ctx, "", u.ID)
+	_ = svc.RecordUsage(ctx, "", u.ID)
+	used, _, _ = svc.UsageToday(ctx, "", u.ID)
 	if used != 2 {
 		t.Fatalf("expected 2 parses today, got %d", used)
+	}
+}
+
+// Rotating the API key must NOT reset the account's daily quota: the enforced
+// counter is per owner, not per key hash.
+func TestUsageSurvivesKeyRotation(t *testing.T) {
+	store := newFakeStore()
+	svc := New(store)
+	ctx := context.Background()
+
+	u, _, _ := svc.Signup(ctx, "rot@example.com", "password1")
+	_, secret1, _ := svc.RotateKey(ctx, u.ID, "k1")
+
+	// Spend the whole allowance via the API key.
+	for i := 0; i < DefaultDailyLimit; i++ {
+		if err := svc.RecordUsage(ctx, secret1, ""); err != nil {
+			t.Fatalf("record usage: %v", err)
+		}
+	}
+	used, limit, _ := svc.UsageToday(ctx, secret1, "")
+	if used < limit {
+		t.Fatalf("expected quota spent: used=%d limit=%d", used, limit)
+	}
+
+	// Rotate to a brand-new key and re-check under the NEW key: usage must
+	// carry over (per-account), not reset to 0.
+	_, secret2, _ := svc.RotateKey(ctx, u.ID, "k2")
+	if secret1 == secret2 {
+		t.Fatal("rotate should produce a new secret")
+	}
+	used2, _, _ := svc.UsageToday(ctx, secret2, "")
+	if used2 != used {
+		t.Fatalf("rotating the key must not reset usage: was %d, now %d", used, used2)
+	}
+	// And the console (user) view sees the same spent quota.
+	usedConsole, _, _ := svc.UsageToday(ctx, "", u.ID)
+	if usedConsole != used {
+		t.Fatalf("console usage should match: %d vs %d", usedConsole, used)
 	}
 }

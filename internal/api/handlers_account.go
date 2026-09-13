@@ -168,7 +168,7 @@ func (s *Server) handleListKeys(w http.ResponseWriter, r *http.Request) {
 		writeAccountError(w, err)
 		return
 	}
-	used, limit, err := s.account.UsageToday(r.Context(), user.ID)
+	used, limit, err := s.account.UsageToday(r.Context(), "", user.ID)
 	if err != nil {
 		writeAccountError(w, err)
 		return
@@ -196,7 +196,7 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	used, limit, err := s.account.UsageToday(r.Context(), user.ID)
+	used, limit, err := s.account.UsageToday(r.Context(), "", user.ID)
 	if err != nil {
 		writeAccountError(w, err)
 		return
@@ -264,18 +264,15 @@ func (s *Server) dailyLimitStatus(r *http.Request) (used, limit int, limited boo
 	if s.account == nil {
 		return 0, 0, false
 	}
-	// Prefer the session user; otherwise resolve the API key's owner.
-	uid := userIDFromContext(r.Context())
-	if uid == "" {
-		if key := apiKeyFromContext(r.Context()); key != "" {
-			uid, _ = s.account.UserForKey(r.Context(), key)
-		}
-	}
-	if uid == "" {
+	// The limit is per API key for programmatic callers (SDKs), and per user
+	// for console/session use. resolveSubject (in account) picks the bucket.
+	apiKey := apiKeyFromContext(r.Context())
+	userID := userIDFromContext(r.Context())
+	if apiKey == "" && userID == "" {
 		return 0, 0, false
 	}
-	used, limit, err := s.account.UsageToday(r.Context(), uid)
-	if err != nil {
+	used, limit, err := s.account.UsageToday(r.Context(), apiKey, userID)
+	if err != nil || limit <= 0 {
 		// Fail open on a counting error rather than blocking a paid request.
 		return 0, 0, false
 	}

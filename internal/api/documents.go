@@ -67,6 +67,7 @@ func (s *Server) handleChunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordParse(r, doc, filename, langs, len(data), start)
+	s.recordUsage(r)
 	writeChunks(w, doc, opts)
 }
 
@@ -99,6 +100,7 @@ func (s *Server) handleStoreDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordParse(r, doc, filename, langs, len(data), start)
+	s.recordUsage(r)
 	sum, err := s.store.Put(s.docOwner(r), doc, filename)
 	if err != nil {
 		writeError(w, err)
