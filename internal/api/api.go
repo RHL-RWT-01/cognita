@@ -120,6 +120,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/ocr/languages", s.handleLanguages)
 	mux.HandleFunc("GET /v1/schema", s.handleSchema)
 	mux.HandleFunc("POST /v1/parse", s.handleParse)
+	mux.HandleFunc("POST /v1/parse/stream", s.handleParseStream)
 	mux.HandleFunc("POST /v1/export", s.handleExport)
 	mux.HandleFunc("POST /v1/chunk", s.handleChunk)
 	mux.HandleFunc("POST /v1/documents", s.handleStoreDocument)

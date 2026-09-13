@@ -11,6 +11,7 @@ import (
 	"github.com/cognita/cognita/internal/ir"
 	"github.com/cognita/cognita/internal/parser"
 	"github.com/cognita/cognita/internal/primitive"
+	"github.com/cognita/cognita/internal/progress"
 )
 
 // Parser implements parser.Parser for PDF files.
@@ -58,6 +59,7 @@ func (*Parser) Parse(ctx context.Context, data []byte) (res *parser.Result, err 
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		progress.Report(ctx, progress.Event{Stage: "parse", Message: "page", Page: i + 1, Pages: len(pages)})
 		w, h := p.size()
 		page := &primitive.Page{Number: i + 1, Width: w, Height: h}
 		in, err := doc.run(p)

@@ -21,6 +21,7 @@ import (
 	"github.com/cognita/cognita/internal/layout"
 	"github.com/cognita/cognita/internal/parser"
 	"github.com/cognita/cognita/internal/primitive"
+	"github.com/cognita/cognita/internal/progress"
 	"github.com/cognita/cognita/internal/textnorm"
 	"github.com/cognita/cognita/internal/vlm"
 )
@@ -126,6 +127,7 @@ func (m *Manager) ProcessWith(ctx context.Context, data []byte, opts ProcessOpti
 	if err != nil {
 		return nil, err
 	}
+	progress.Report(ctx, progress.Event{Stage: "detect", Message: string(format)})
 
 	switch opts.Mode {
 	case ModeVLM:
@@ -211,6 +213,7 @@ func (m *Manager) parseRaw(ctx context.Context, data []byte, format ir.Format) (
 	if err != nil {
 		return nil, err
 	}
+	progress.Report(ctx, progress.Event{Stage: "parse", Message: "extracting " + string(format)})
 	res, err := p.Parse(ctx, data)
 	if err != nil {
 		return nil, fmt.Errorf("document: parsing %s: %w", format, err)
@@ -229,11 +232,13 @@ func (m *Manager) completeCode(ctx context.Context, res *parser.Result, runStage
 	}
 	if runStages {
 		for _, st := range m.stages {
+			progress.Report(ctx, progress.Event{Stage: "stage", Message: st.Name()})
 			if err := st.Process(ctx, res.Primitives); err != nil {
 				return nil, fmt.Errorf("document: stage %s: %w", st.Name(), err)
 			}
 		}
 	}
+	progress.Report(ctx, progress.Event{Stage: "layout", Message: "recovering structure"})
 	doc, err := m.layout.Analyze(res.Primitives)
 	if err != nil {
 		return nil, fmt.Errorf("document: layout analysis: %w", err)
