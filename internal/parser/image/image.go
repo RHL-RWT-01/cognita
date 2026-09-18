@@ -17,9 +17,9 @@ import (
 	_ "image/jpeg" // register decoder
 	_ "image/png"  // register decoder
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/parser"
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/ir"
+	"cognita/internal/parser"
+	"cognita/internal/primitive"
 )
 
 // Parser implements parser.Parser for raster images.

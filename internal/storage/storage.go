@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // ErrNotFound is returned when no document has the requested ID.

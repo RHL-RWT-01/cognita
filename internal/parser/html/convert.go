@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // walker accumulates IR blocks while traversing the DOM.

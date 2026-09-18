@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cognita/cognita/internal/apikey"
-	"github.com/cognita/cognita/internal/detector"
-	"github.com/cognita/cognita/internal/document"
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/ocr"
-	"github.com/cognita/cognita/internal/parser"
-	"github.com/cognita/cognita/internal/render"
-	"github.com/cognita/cognita/internal/vlm"
-	"github.com/cognita/cognita/web"
+	"cognita/internal/apikey"
+	"cognita/internal/detector"
+	"cognita/internal/document"
+	"cognita/internal/ir"
+	"cognita/internal/ocr"
+	"cognita/internal/parser"
+	"cognita/internal/render"
+	"cognita/internal/vlm"
+	"cognita/web"
 )
 
 // langSpec validates an OCR language override against the Tesseract spec:

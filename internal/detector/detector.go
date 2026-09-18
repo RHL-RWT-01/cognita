@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // ErrUnknownFormat is returned when the content matches no supported format.

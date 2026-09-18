@@ -3,7 +3,7 @@ package textnorm
 import (
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 func TestCleanLigatures(t *testing.T) {

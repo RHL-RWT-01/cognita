@@ -10,7 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
-	"github.com/cognita/cognita/internal/account"
+	"cognita/internal/account"
 )
 
 // UsageCount returns the current daily count for a rate-limit subject (an API

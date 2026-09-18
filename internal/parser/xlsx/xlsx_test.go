@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 func buildXLSX(t *testing.T, parts map[string]string) []byte {

@@ -10,8 +10,8 @@ import (
 	"mime/quotedprintable"
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
-	htmlparser "github.com/cognita/cognita/internal/parser/html"
+	"cognita/internal/ir"
+	htmlparser "cognita/internal/parser/html"
 )
 
 // maxParts bounds MIME recursion so a pathological message cannot exhaust

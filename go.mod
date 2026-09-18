@@ -1,4 +1,4 @@
-module github.com/cognita/cognita
+module cognita
 
 go 1.26
 

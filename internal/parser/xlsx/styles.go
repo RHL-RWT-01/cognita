@@ -3,7 +3,7 @@ package xlsx
 import (
 	"strings"
 
-	"github.com/cognita/cognita/internal/parser/ooxml"
+	"cognita/internal/parser/ooxml"
 )
 
 // parseSharedStrings reads xl/sharedStrings.xml into an index-ordered

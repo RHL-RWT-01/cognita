@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/ocr"
+	"cognita/internal/ir"
+	"cognita/internal/ocr"
 )
 
 func inkFraction(data []byte, t *testing.T) float64 {

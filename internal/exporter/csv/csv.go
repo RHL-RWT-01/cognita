@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // Exporter renders document tables to CSV.

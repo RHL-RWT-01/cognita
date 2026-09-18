@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cognita/cognita/internal/metrics"
+	"cognita/internal/metrics"
 )
 
 // requestIDCtxKey carries the per-request correlation id down to handlers

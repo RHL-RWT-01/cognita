@@ -8,7 +8,7 @@ import (
 	"image/jpeg"
 	"image/png"
 
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/primitive"
 )
 
 // extractImage pulls the pixels out of an image XObject.

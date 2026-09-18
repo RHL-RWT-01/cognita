@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/primitive"
 )
 
 // matrix is a PDF transformation matrix [a b c d e f]:
@@ -47,7 +47,8 @@ type gstate struct {
 	horizScale  float64 // Tz / 100
 	leading     float64
 	rise        float64
-	renderMode  int // Tr: 2 = fill+stroke (faux bold), 3 = invisible
+	renderMode  int     // Tr: 2 = fill+stroke (faux bold), 3 = invisible
+	lineWidth   float64 // w: stroke width in user space
 }
 
 // interpreter executes one page's content stream, collecting primitives.
@@ -67,13 +68,26 @@ type interpreter struct {
 	rules      []primitive.Rule
 	vrules     []primitive.VRule
 	highlights []primitive.Highlight
-	// Current path being built (user-space rects and line segments).
+	// Current path being built (user-space rects and line segments), used to
+	// recover text decorations and table rules.
 	pathRects [][4]float64 // x, y, w, h
 	pathSegs  [][4]float64 // x1, y1, x2, y2
 	curX      float64
 	curY      float64
+	// Full current path, captured for vector-graphic recovery: subpaths of
+	// user-space points with Béziers flattened. hasCurve/hasDiag mark it as
+	// genuine art (not an axis-aligned rule/box).
+	curSub   [][]primitive.Point
+	hasCurve bool
+	hasDiag  bool
+	// paths accumulates recovered vector graphics for the page.
+	paths []primitive.Path
 	// formDepth guards against recursive form XObjects.
 	formDepth int
+	// mc is the marked-content stack (BDC/BMC ... EMC). Its top frame gives
+	// the current MCID and artifact flag stamped onto emitted primitives, and
+	// carries any /ActualText replacement in force. Independent of q/Q.
+	mc []*mcFrame
 }
 
 const maxFormDepth = 12
@@ -222,26 +236,35 @@ func (in *interpreter) op(op string, args []Object, res Dict) {
 			in.gs.strokeColor = rgbHex(clamp01(num(0)), clamp01(num(1)), clamp01(num(2)))
 		}
 
-	// --- path construction (tracked only to recover text decorations) ---
+	// --- path construction (tracked to recover text decorations, table rules
+	// and vector graphics) ---
+	case "w":
+		in.gs.lineWidth = num(0)
 	case "m":
-		in.curX, in.curY = num(0), num(1)
+		in.pathMoveTo(num(0), num(1))
 	case "l":
 		x, y := num(0), num(1)
 		in.pathSegs = append(in.pathSegs, [4]float64{in.curX, in.curY, x, y})
-		in.curX, in.curY = x, y
+		in.pathLineTo(x, y)
 	case "c":
 		if len(args) >= 6 {
-			in.curX, in.curY = num(4), num(5)
+			in.pathCurveTo(num(0), num(1), num(2), num(3), num(4), num(5))
 		}
-	case "v", "y":
+	case "v":
 		if len(args) >= 4 {
-			in.curX, in.curY = num(2), num(3)
+			in.pathCurveTo(in.curX, in.curY, num(0), num(1), num(2), num(3))
+		}
+	case "y":
+		if len(args) >= 4 {
+			in.pathCurveTo(num(0), num(1), num(2), num(3), num(2), num(3))
 		}
 	case "re":
 		if len(args) >= 4 {
 			in.pathRects = append(in.pathRects, [4]float64{num(0), num(1), num(2), num(3)})
-			in.curX, in.curY = num(0), num(1)
+			in.pathRect(num(0), num(1), num(2), num(3))
 		}
+	case "h":
+		in.pathClose()
 
 	// --- path painting ---
 	case "f", "F", "f*", "b", "b*", "B", "B*":
@@ -249,8 +272,7 @@ func (in *interpreter) op(op string, args []Object, res Dict) {
 	case "S", "s":
 		in.paintPath(false, true)
 	case "n":
-		in.pathRects = in.pathRects[:0]
-		in.pathSegs = in.pathSegs[:0]
+		in.clearPath()
 
 	// --- text object ---
 	case "BT":
@@ -332,6 +354,12 @@ func (in *interpreter) op(op string, args []Object, res Dict) {
 				in.doXObject(n, res)
 			}
 		}
+
+	// --- marked content (tagged PDF) ---
+	case "BDC", "BMC":
+		in.beginMarkedContent(op, args, res)
+	case "EMC":
+		in.endMarkedContent()
 	}
 }
 
@@ -398,7 +426,7 @@ func (in *interpreter) showText(elems []Object) {
 		baseline := startY
 		ascent := 0.8 * effSize
 		height := math.Max(effSize, math.Abs(endY-startY))
-		in.frags = append(in.frags, primitive.Fragment{
+		in.emit(primitive.Fragment{
 			Text:     txt,
 			X:        x0,
 			Y:        math.Min(startY, endY) - ascent,
@@ -468,6 +496,11 @@ func (in *interpreter) paintPath(fill, stroke bool) {
 		}
 	}
 	if stroke {
+		// Stroked rectangles are table cell borders: decompose each into its
+		// four axis-aligned edges so grid lines reach table detection.
+		for _, r := range in.pathRects {
+			in.emitRectGrid(r)
+		}
 		for _, s := range in.pathSegs {
 			ux0, uy0 := in.gs.ctm.apply(s[0], s[1])
 			ux1, uy1 := in.gs.ctm.apply(s[2], s[3])
@@ -485,8 +518,8 @@ func (in *interpreter) paintPath(fill, stroke bool) {
 			}
 		}
 	}
-	in.pathRects = in.pathRects[:0]
-	in.pathSegs = in.pathSegs[:0]
+	in.captureVector(fill, stroke)
+	in.clearPath()
 }
 
 // deviceRect transforms a user-space rectangle into a device-space
@@ -632,6 +665,8 @@ func (in *interpreter) placeImage(name string, stm *Stream) {
 	img := in.doc.extractImage(name, stm)
 	img.X, img.Y = minX, minY
 	img.Width, img.Height = maxX-minX, maxY-minY
+	img.MCID = in.curMCID()
+	img.Artifact = in.curArtifact()
 	in.images = append(in.images, img)
 }
 

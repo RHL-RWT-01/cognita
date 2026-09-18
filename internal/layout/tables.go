@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/ir"
+	"cognita/internal/primitive"
 )
 
 // extractTables finds vertically adjacent lines that share aligned cell

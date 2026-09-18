@@ -11,9 +11,9 @@ import (
 
 	"context"
 
-	"github.com/cognita/cognita/internal/api"
-	"github.com/cognita/cognita/internal/apikey"
-	"github.com/cognita/cognita/internal/document"
+	"cognita/internal/api"
+	"cognita/internal/apikey"
+	"cognita/internal/document"
 )
 
 // fakeRecorder captures parse events in memory for assertions.

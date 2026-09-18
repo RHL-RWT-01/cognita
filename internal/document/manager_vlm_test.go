@@ -8,11 +8,11 @@ import (
 	"image/png"
 	"testing"
 
-	imageparser "github.com/cognita/cognita/internal/parser/image"
+	imageparser "cognita/internal/parser/image"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/parser"
-	"github.com/cognita/cognita/internal/vlm"
+	"cognita/internal/ir"
+	"cognita/internal/parser"
+	"cognita/internal/vlm"
 )
 
 func init() { parser.Register(imageparser.New()) }

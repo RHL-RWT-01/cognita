@@ -13,7 +13,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // Exporter renders the IR as Markdown.

@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/parser"
+	"cognita/internal/ir"
+	"cognita/internal/parser"
 )
 
 // Parser converts HTML bytes into the IR. It is stateless and safe for

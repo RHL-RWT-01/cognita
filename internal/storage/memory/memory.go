@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/storage"
+	"cognita/internal/ir"
+	"cognita/internal/storage"
 )
 
 // Store is a bounded in-memory document store.

@@ -24,6 +24,32 @@ type Document struct {
 	Fonts []FontProgram
 	// Bookmarks is the document's own navigation tree (PDF /Outlines), if any.
 	Bookmarks []Bookmark
+	// StructTree is the document's author-declared logical structure (a PDF
+	// tagged-content /StructTreeRoot), if any. When present, it gives the
+	// layout engine ground-truth reading order and semantics instead of
+	// heuristics. nil means the document is untagged; the engine then falls
+	// back to geometric structure recovery. Leaves reference on-page content
+	// through (Page, MCID) pairs that match Fragment.MCID / Image.MCID.
+	StructTree *StructNode
+}
+
+// StructNode is one element of a document's logical structure tree. Roles are
+// normalized to the standard tag set ("Document", "Sect", "H1".."H6", "P",
+// "L", "LI", "Lbl", "LBody", "Table", "TR", "TH", "TD", "Figure", "Caption",
+// "Code", ...); producer-specific roles are mapped through the source's role
+// map before they reach here. A node either groups child nodes or references
+// marked content on a page (or both).
+type StructNode struct {
+	Role string
+	// Page is the 1-based page the node's own marked content lives on (0 when
+	// the node only groups children). MCIDs are the marked-content ids on that
+	// page whose fragments/images belong directly to this node.
+	Page     int
+	MCIDs    []int
+	Children []*StructNode
+	// Attrs carries structure attributes that survive to the IR: "ColSpan",
+	// "RowSpan" (table cells), "Alt" (figure alternate text), "ActualText".
+	Attrs map[string]string
 }
 
 // Bookmark is one entry in the document's author-provided outline (a PDF
@@ -73,6 +99,26 @@ type Page struct {
 	Preview *Image
 	// Links are the page's clickable link annotations.
 	Links []Link
+	// Paths are recovered vector graphics (charts, diagrams, logos) - painted
+	// paths that are not plain text-decoration bars or table rules. The layout
+	// engine clusters and rasterizes them into figure images.
+	Paths []Path
+}
+
+// Point is a 2-D coordinate in the page's top-left-origin point space.
+type Point struct{ X, Y float64 }
+
+// Path is a painted vector graphic in device space: one or more subpaths
+// (polylines; Bézier curves already flattened) with the fill/stroke that
+// painted them. Axis-aligned rules and text-decoration bars are captured
+// separately (Rule/VRule/Highlight) and never appear here.
+type Path struct {
+	Subpaths    [][]Point
+	Fill        bool
+	Stroke      bool
+	FillColor   string // "#rrggbb" if known
+	StrokeColor string // "#rrggbb" if known
+	Width       float64 // stroke width in points
 }
 
 // Fragment is a run of text with uniform styling at a known position.
@@ -97,6 +143,14 @@ type Fragment struct {
 	Highlight     bool
 	// Color as "#rrggbb" if known.
 	Color string
+	// MCID is the marked-content id joining this fragment to a StructTree
+	// leaf; -1 when the fragment carries no marked-content id. Meaningful
+	// only when Document.StructTree is non-nil (tagged PDF).
+	MCID int
+	// Artifact marks content the producer tagged as page furniture
+	// (/Artifact: running heads, page numbers, backgrounds). In tagged mode
+	// these are dropped from the body as declared furniture.
+	Artifact bool
 }
 
 // Rule is a thin filled or stroked horizontal bar - the graphic form of
@@ -128,4 +182,9 @@ type Image struct {
 	PixelWidth    int
 	PixelHeight   int
 	Data          []byte
+	// MCID joins this image to a StructTree leaf (typically a /Figure); -1
+	// when none. Meaningful only when Document.StructTree is non-nil.
+	MCID int
+	// Artifact marks the image as declared page furniture (/Artifact).
+	Artifact bool
 }

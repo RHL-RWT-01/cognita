@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/primitive"
 )
 
 // --- test PDF builder --------------------------------------------------------

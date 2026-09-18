@@ -8,7 +8,7 @@ package exporter
 import (
 	"io"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // Exporter renders an IR document into one output format.

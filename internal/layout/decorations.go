@@ -1,6 +1,6 @@
 package layout
 
-import "github.com/cognita/cognita/internal/primitive"
+import "cognita/internal/primitive"
 
 // applyDecorations marks fragments as underlined, struck-through or
 // highlighted by matching the page's decoration graphics against fragment

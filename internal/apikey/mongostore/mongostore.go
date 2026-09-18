@@ -12,7 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
-	"github.com/cognita/cognita/internal/apikey"
+	"cognita/internal/apikey"
 )
 
 // Store validates and issues API keys against a MongoDB collection, records

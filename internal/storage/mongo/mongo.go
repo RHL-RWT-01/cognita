@@ -19,8 +19,8 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/storage"
+	"cognita/internal/ir"
+	"cognita/internal/storage"
 )
 
 // Store persists parsed documents in MongoDB, scoped by owner.

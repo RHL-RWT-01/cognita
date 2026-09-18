@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 func systemTTF() string {

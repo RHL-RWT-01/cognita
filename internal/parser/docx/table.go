@@ -4,7 +4,7 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // convertTable converts a w:tbl into a Table block.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/ir"
+	"cognita/internal/primitive"
 )
 
 // documentBodySize estimates the body-text font size: the character-count

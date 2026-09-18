@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/ir"
+	"cognita/internal/primitive"
 )
 
 // Engine converts primitive documents into IR. Safe for concurrent use.
@@ -35,18 +35,16 @@ func (e *Engine) Analyze(pd *primitive.Document) (*ir.Document, error) {
 	// embedded fonts to render it with.
 	keepRuns := len(doc.Fonts) > 0
 
-	// Line-group every page first: header/footer detection needs the whole
-	// document before pages can be classified.
-	pageLines := make([][]*line, len(pd.Pages))
-	for i, p := range pd.Pages {
+	// Decorations must be applied before any structure analysis so
+	// underline/strikethrough/highlight styling reaches the fragments.
+	for _, p := range pd.Pages {
 		applyDecorations(p)
-		pageLines[i] = buildLines(p.Fragments)
 	}
-	bodySize := documentBodySize(pageLines)
-	tiers := headingTiers(pageLines, bodySize)
-	furniture := detectFurniture(pd.Pages, pageLines, bodySize)
 
-	for i, p := range pd.Pages {
+	// Build every page's skeleton (geometry, preview, text layer, links);
+	// blocks are filled either from the document's own declared structure
+	// (tagged PDF) or by geometric structure recovery.
+	for _, p := range pd.Pages {
 		page := &ir.Page{
 			Number: p.Number,
 			Width:  p.Width,
@@ -66,12 +64,42 @@ func (e *Engine) Analyze(pd *primitive.Document) (*ir.Document, error) {
 			page.TextRuns = textRuns(p.Fragments)
 		}
 		page.Links = mapLinks(p.Links)
-		page.Blocks = e.analyzePage(p, pageLines[i], bodySize, tiers, furniture)
 		doc.Pages = append(doc.Pages, page)
 	}
+
+	if useStructTree(pd) {
+		analyzeStructured(doc, pd)
+	} else {
+		e.analyzeHeuristic(doc, pd)
+	}
+
+	// Recovered vector graphics (charts/diagrams/logos) are inserted into
+	// reading order regardless of which structural path ran.
+	addVectorFigures(doc, pd)
+
 	doc.Metadata.PageCount = len(doc.Pages)
 	doc.AssignIDs()
 	return doc, nil
+}
+
+// analyzeHeuristic fills each page's blocks by geometric structure recovery -
+// the path for untagged documents, which is every format except tagged PDF.
+func (e *Engine) analyzeHeuristic(doc *ir.Document, pd *primitive.Document) {
+	// Line-group every page first: header/footer detection needs the whole
+	// document before pages can be classified.
+	pageLines := make([][]*line, len(pd.Pages))
+	for i, p := range pd.Pages {
+		pageLines[i] = buildLines(p.Fragments)
+	}
+	bodySize := documentBodySize(pageLines)
+	tiers := headingTiers(pageLines, bodySize)
+	furniture := detectFurniture(pd.Pages, pageLines, bodySize)
+
+	for i, p := range pd.Pages {
+		blocks := e.analyzePage(p, pageLines[i], bodySize, tiers, furniture)
+		markSource(blocks, "inferred")
+		doc.Pages[i].Blocks = blocks
+	}
 }
 
 // mapFontPrograms converts primitive font programs into their IR form.

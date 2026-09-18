@@ -14,8 +14,8 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/ir"
+	"cognita/internal/primitive"
 )
 
 // Result is the output of a parser. Exactly one of Document or Primitives

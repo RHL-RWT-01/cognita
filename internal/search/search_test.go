@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 func docs() []*ir.Document {

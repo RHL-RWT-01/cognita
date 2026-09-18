@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/vlm"
+	"cognita/internal/ir"
+	"cognita/internal/vlm"
 )
 
 // pageBreak is the marker the model is instructed to emit between pages.

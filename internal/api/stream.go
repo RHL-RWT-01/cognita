@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cognita/cognita/internal/document"
-	"github.com/cognita/cognita/internal/ocr"
-	"github.com/cognita/cognita/internal/progress"
+	"cognita/internal/document"
+	"cognita/internal/ocr"
+	"cognita/internal/progress"
 )
 
 // handleParseStream is the streaming twin of handleParse: it parses a document

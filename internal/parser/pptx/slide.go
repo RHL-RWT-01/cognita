@@ -3,8 +3,8 @@ package pptx
 import (
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/parser/ooxml"
+	"cognita/internal/ir"
+	"cognita/internal/parser/ooxml"
 )
 
 // slideContext carries the resources needed to resolve one slide.

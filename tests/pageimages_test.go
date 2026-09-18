@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cognita/cognita/internal/font"
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/storage"
+	"cognita/internal/font"
+	"cognita/internal/ir"
+	"cognita/internal/storage"
 )
 
 // TestPageImagesForBornDigital verifies that parsing a DOCX and a PDF both

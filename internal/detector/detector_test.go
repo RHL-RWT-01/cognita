@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 func zipWith(t *testing.T, names ...string) []byte {

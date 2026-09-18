@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/parser"
-	"github.com/cognita/cognita/internal/primitive"
-	"github.com/cognita/cognita/internal/progress"
+	"cognita/internal/ir"
+	"cognita/internal/parser"
+	"cognita/internal/primitive"
+	"cognita/internal/progress"
 )
 
 // Parser implements parser.Parser for PDF files.
@@ -54,6 +54,7 @@ func (*Parser) Parse(ctx context.Context, data []byte) (res *parser.Result, err 
 	if catalog, ok := doc.resolve(doc.trailer["Root"]).(Dict); ok {
 		named = doc.namedDests(catalog)
 		out.Bookmarks = doc.bookmarks(catalog, refIndex, named)
+		out.StructTree = doc.structTree(catalog, refIndex)
 	}
 	for i, p := range pages {
 		if err := ctx.Err(); err != nil {
@@ -71,6 +72,7 @@ func (*Parser) Parse(ctx context.Context, data []byte) (res *parser.Result, err 
 		page.Rules = in.rules
 		page.VRules = in.vrules
 		page.Highlights = in.highlights
+		page.Paths = in.paths
 		page.Links = doc.pageLinks(p, refIndex, named)
 		doc.annotDecorations(p, in, page)
 		collectFontPrograms(in, fontProgs)

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/parser/ooxml"
+	"cognita/internal/ir"
+	"cognita/internal/parser/ooxml"
 )
 
 // workbook carries the shared resources needed to resolve cell values.

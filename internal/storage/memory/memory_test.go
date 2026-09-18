@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/storage"
+	"cognita/internal/ir"
+	"cognita/internal/storage"
 )
 
 func mkdoc(id string) *ir.Document {

@@ -12,9 +12,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cognita/cognita/internal/document"
-	"github.com/cognita/cognita/internal/jobs"
-	"github.com/cognita/cognita/internal/ocr"
+	"cognita/internal/document"
+	"cognita/internal/jobs"
+	"cognita/internal/ocr"
 )
 
 // handleCreateJob enqueues an asynchronous parse and returns 202 with the job.

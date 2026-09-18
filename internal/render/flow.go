@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/cognita/cognita/internal/font"
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/font"
+	"cognita/internal/ir"
 )
 
 // Flow layout constants, in points.

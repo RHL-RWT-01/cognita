@@ -13,9 +13,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/parser"
-	"github.com/cognita/cognita/internal/parser/ooxml"
+	"cognita/internal/ir"
+	"cognita/internal/parser"
+	"cognita/internal/parser/ooxml"
 )
 
 // Parser converts PPTX bytes into the IR. It is stateless and safe for

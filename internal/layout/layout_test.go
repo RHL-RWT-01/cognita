@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/ir"
+	"cognita/internal/primitive"
 )
 
 // frag builds a fragment whose bbox is derived from a rough char width of

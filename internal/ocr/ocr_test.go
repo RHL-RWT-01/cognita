@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cognita/cognita/internal/font"
-	"github.com/cognita/cognita/internal/imaging"
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/font"
+	"cognita/internal/imaging"
+	"cognita/internal/primitive"
 )
 
 func recognizeText(t *testing.T, text string, scale int) *Result {

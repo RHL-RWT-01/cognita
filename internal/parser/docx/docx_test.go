@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // buildDocx assembles a minimal DOCX container in memory from part paths

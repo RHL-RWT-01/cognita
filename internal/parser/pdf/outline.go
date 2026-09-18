@@ -1,6 +1,6 @@
 package pdf
 
-import "github.com/cognita/cognita/internal/primitive"
+import "cognita/internal/primitive"
 
 // Outline (bookmarks) and link-annotation extraction. A PDF's /Outlines tree is
 // the author's own table of contents; /Link annotations are its hyperlinks

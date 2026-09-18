@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/vlm"
+	"cognita/internal/ir"
+	"cognita/internal/vlm"
 )
 
 func candidateResponse(text string) map[string]any {

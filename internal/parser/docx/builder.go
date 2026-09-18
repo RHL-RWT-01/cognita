@@ -1,6 +1,6 @@
 package docx
 
-import "github.com/cognita/cognita/internal/ir"
+import "cognita/internal/ir"
 
 // listEntry is one not-yet-grouped list paragraph: consecutive entries are
 // collected and turned into a (possibly nested) List block tree when a

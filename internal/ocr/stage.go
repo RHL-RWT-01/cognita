@@ -11,8 +11,8 @@ import (
 	"sort"
 	"unicode"
 
-	"github.com/cognita/cognita/internal/imaging"
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/imaging"
+	"cognita/internal/primitive"
 )
 
 // Stage plugs OCR into the parse pipeline as a primitive transformer: any

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // parseMetadata builds ir.Metadata from docProps/core.xml (Dublin Core)

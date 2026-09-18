@@ -17,9 +17,9 @@ import (
 	"image/color"
 	"image/png"
 
-	"github.com/cognita/cognita/internal/font"
-	"github.com/cognita/cognita/internal/imaging"
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/font"
+	"cognita/internal/imaging"
+	"cognita/internal/ir"
 )
 
 // Options tunes rendering.

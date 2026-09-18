@@ -3,7 +3,7 @@ package textnorm
 import (
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // Document normalizes every text field of an IR document in place: block

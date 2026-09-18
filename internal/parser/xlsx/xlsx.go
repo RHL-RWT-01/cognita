@@ -13,9 +13,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/parser"
-	"github.com/cognita/cognita/internal/parser/ooxml"
+	"cognita/internal/ir"
+	"cognita/internal/parser"
+	"cognita/internal/parser/ooxml"
 )
 
 // maxCells caps the number of table cells emitted per workbook to keep

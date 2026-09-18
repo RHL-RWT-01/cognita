@@ -8,7 +8,7 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/primitive"
 )
 
 // testDoc builds an empty document good enough for direct-object streams.

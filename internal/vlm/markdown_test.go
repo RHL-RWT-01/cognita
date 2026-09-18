@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/cognita/cognita/internal/exporter/markdown"
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/exporter/markdown"
+	"cognita/internal/ir"
 )
 
 func TestBlocksFromMarkdownStructure(t *testing.T) {

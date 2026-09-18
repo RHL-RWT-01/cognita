@@ -6,7 +6,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/cognita/cognita/internal/imaging"
+	"cognita/internal/imaging"
 )
 
 // Builtin is the zero-dependency OCR engine: Otsu binarization, projection

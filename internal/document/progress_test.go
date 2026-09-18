@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/parser"
-	"github.com/cognita/cognita/internal/parser/html"
-	"github.com/cognita/cognita/internal/progress"
+	"cognita/internal/ir"
+	"cognita/internal/parser"
+	"cognita/internal/parser/html"
+	"cognita/internal/progress"
 )
 
 func ensureHTMLParser() {

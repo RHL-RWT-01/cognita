@@ -3,8 +3,8 @@ package ocr
 import (
 	"strings"
 
-	"github.com/cognita/cognita/internal/font"
-	"github.com/cognita/cognita/internal/imaging"
+	"cognita/internal/font"
+	"cognita/internal/imaging"
 )
 
 // The built-in engine classifies glyphs by matching them against the

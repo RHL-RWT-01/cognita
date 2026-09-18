@@ -19,7 +19,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/cognita/cognita/internal/apikey/mongostore"
+	"cognita/internal/apikey/mongostore"
 )
 
 func main() {

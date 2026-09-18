@@ -3,8 +3,8 @@ package render
 import (
 	"image"
 
-	"github.com/cognita/cognita/internal/font"
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/font"
+	"cognita/internal/ir"
 )
 
 // drawGeometric renders a page whose blocks carry bounding boxes (PDF,

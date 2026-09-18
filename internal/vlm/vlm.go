@@ -15,7 +15,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // ErrUnavailable is returned when VLM parsing is requested but no engine is

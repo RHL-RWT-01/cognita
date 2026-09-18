@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 // Options tunes the splitter.

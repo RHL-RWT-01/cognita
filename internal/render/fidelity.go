@@ -5,9 +5,9 @@ import (
 	"image"
 	"image/color"
 
-	"github.com/cognita/cognita/internal/font"
-	"github.com/cognita/cognita/internal/glyph"
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/font"
+	"cognita/internal/glyph"
+	"cognita/internal/ir"
 )
 
 // drawFidelity renders a born-digital page at high fidelity: page graphics

@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cognita/cognita/internal/imaging"
+	"cognita/internal/imaging"
 )
 
 // OCR preprocessing constants. Tesseract's LSTM recognizer is trained on

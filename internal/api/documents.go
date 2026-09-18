@@ -10,12 +10,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cognita/cognita/internal/chunk"
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/ocr"
-	"github.com/cognita/cognita/internal/render"
-	"github.com/cognita/cognita/internal/search"
-	"github.com/cognita/cognita/internal/storage"
+	"cognita/internal/chunk"
+	"cognita/internal/ir"
+	"cognita/internal/ocr"
+	"cognita/internal/render"
+	"cognita/internal/search"
+	"cognita/internal/storage"
 )
 
 // maxSearchDocs caps how many of an owner's documents a single search scans.

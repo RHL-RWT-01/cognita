@@ -3,7 +3,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/cognita/cognita/internal/primitive"
+	"cognita/internal/primitive"
 )
 
 func TestLayoutCarriesBookmarksAndLinks(t *testing.T) {

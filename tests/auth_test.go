@@ -10,8 +10,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/cognita/cognita/internal/api"
-	"github.com/cognita/cognita/internal/document"
+	"cognita/internal/api"
+	"cognita/internal/document"
 )
 
 // fakeValidator authorizes a fixed set of keys, standing in for the MongoDB

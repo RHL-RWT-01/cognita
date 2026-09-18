@@ -3,7 +3,7 @@ package document
 import (
 	"testing"
 
-	"github.com/cognita/cognita/internal/ir"
+	"cognita/internal/ir"
 )
 
 func TestCacheKeyDependsOnContentAndLanguages(t *testing.T) {

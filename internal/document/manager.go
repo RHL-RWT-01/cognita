@@ -16,14 +16,14 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/cognita/cognita/internal/detector"
-	"github.com/cognita/cognita/internal/ir"
-	"github.com/cognita/cognita/internal/layout"
-	"github.com/cognita/cognita/internal/parser"
-	"github.com/cognita/cognita/internal/primitive"
-	"github.com/cognita/cognita/internal/progress"
-	"github.com/cognita/cognita/internal/textnorm"
-	"github.com/cognita/cognita/internal/vlm"
+	"cognita/internal/detector"
+	"cognita/internal/ir"
+	"cognita/internal/layout"
+	"cognita/internal/parser"
+	"cognita/internal/primitive"
+	"cognita/internal/progress"
+	"cognita/internal/textnorm"
+	"cognita/internal/vlm"
 )
 
 // Stage transforms a primitive document between parsing and layout

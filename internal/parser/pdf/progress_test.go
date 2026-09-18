@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cognita/cognita/internal/progress"
+	"cognita/internal/progress"
 )
 
 func TestParseEmitsPerPageProgress(t *testing.T) {
