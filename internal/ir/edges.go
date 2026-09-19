@@ -75,23 +75,85 @@ func (d *Document) buildEdges() []Edge {
 		}
 	})
 
-	// Caption blocks -> the nearest figure/table in reading order.
+	// Caption blocks -> the physically nearest figure/table OF THE MATCHING KIND
+	// on the same page and column. A caption sits directly above or below its
+	// figure/table, so vertical proximity within the same horizontal band is the
+	// reliable signal (reading-order distance is not — many small blocks can sit
+	// between a figure and its caption). Kind-matching means an unrecoverable
+	// vector figure never mislinks its "Figure N" caption to a nearby table.
 	captionTargets := map[string]string{}
-	var seq []*Block
-	d.walk(func(b *Block, _ int) { seq = append(seq, b) })
-	for i, b := range seq {
+	type placed struct {
+		b    *Block
+		page int
+	}
+	var seq []placed
+	d.walk(func(b *Block, page int) { seq = append(seq, placed{b, page}) })
+	for _, cp := range seq {
+		b := cp.b
 		if b.Type != Caption {
 			continue
 		}
-		// Prefer an immediately adjacent figure/table (next, then previous).
-		if i+1 < len(seq) && (seq[i+1].Type == Image || seq[i+1].Type == Table) {
-			captionTargets[b.ID] = seq[i+1].ID
-		} else if i > 0 && (seq[i-1].Type == Image || seq[i-1].Type == Table) {
-			captionTargets[b.ID] = seq[i-1].ID
+		kind := captionKind(b.Text)
+		best, bestGap := "", captionMaxGap
+		for _, op := range seq {
+			o := op.b
+			if o.ID == b.ID || op.page != cp.page {
+				continue
+			}
+			match := (o.Type == Table && (kind == "table" || kind == "")) ||
+				(o.Type == Image && (kind == "figure" || kind == ""))
+			if !match {
+				continue
+			}
+			if g := columnarGap(b.BBox, o.BBox); g < bestGap {
+				best, bestGap = o.ID, g
+			}
+		}
+		if best != "" {
+			captionTargets[b.ID] = best
 		}
 	}
 	for from, to := range captionTargets {
 		add(from, to, "caption")
 	}
 	return edges
+}
+
+// captionMaxGap bounds the vertical space (points) between a caption and the
+// figure/table it binds to.
+const captionMaxGap = 170.0
+
+// columnarGap returns the vertical gap between two boxes when they overlap
+// horizontally (same column); otherwise a large value so cross-column pairs
+// never bind. Overlapping boxes report 0.
+func columnarGap(a, b *BBox) float64 {
+	if a == nil || b == nil {
+		return 1e9
+	}
+	if a.X > b.X+b.W || b.X > a.X+a.W {
+		return 1e9 // different columns
+	}
+	switch {
+	case a.Y >= b.Y+b.H:
+		return a.Y - (b.Y + b.H)
+	case b.Y >= a.Y+a.H:
+		return b.Y - (a.Y + a.H)
+	default:
+		return 0
+	}
+}
+
+// captionKind classifies a caption by its leading label word.
+func captionKind(text string) string {
+	t := strings.ToLower(strings.TrimSpace(text))
+	switch {
+	case strings.HasPrefix(t, "table") || strings.HasPrefix(t, "tbl"):
+		return "table"
+	case strings.HasPrefix(t, "figure") || strings.HasPrefix(t, "fig") ||
+		strings.HasPrefix(t, "chart") || strings.HasPrefix(t, "diagram") ||
+		strings.HasPrefix(t, "exhibit") || strings.HasPrefix(t, "scheme") ||
+		strings.HasPrefix(t, "plate"):
+		return "figure"
+	}
+	return ""
 }

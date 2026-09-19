@@ -16,10 +16,12 @@ import (
 // follows the IR's reading order.
 func Assemble(doc *ir.Document) *Document {
 	a := &assembler{
-		doc:       doc,
-		out:       &Document{SchemaVersion: SchemaVersion, Metadata: doc.Metadata},
-		blockAsset: map[string]string{},
-		elemSet:   map[string]bool{},
+		doc:         doc,
+		out:         &Document{SchemaVersion: SchemaVersion, Metadata: doc.Metadata},
+		blockAsset:  map[string]string{},
+		elemSet:     map[string]bool{},
+		regions:     map[string]*Element{},
+		pageRegions: map[int][]string{},
 	}
 	a.out.Document = DocInfo{
 		ID:         doc.ID,
@@ -41,6 +43,9 @@ type assembler struct {
 	elemSet    map[string]bool   // element ids that exist (for edge guarding)
 	reading    []*Element        // content elements in reading order (for prev/next)
 	byID       map[string]*Element
+	regions     map[string]*Element // region id -> region element
+	regionOrder []string            // region ids in creation order
+	pageRegions map[int][]string    // page number -> region ids on it
 }
 
 // buildAssets projects every page image into a deduplicated asset, keyed by the
@@ -110,6 +115,7 @@ func (a *assembler) walk() {
 				h.SectionID = sec.ID
 				sec.Children = append(sec.Children, h.ID)
 				add(h)
+				a.regionOf(p.Number, b, h)
 				page.Elements = append(page.Elements, h.ID)
 				a.reading = append(a.reading, h)
 				continue
@@ -117,6 +123,7 @@ func (a *assembler) walk() {
 
 			e := a.elemFromBlock(b, p.Number)
 			add(e)
+			a.regionOf(p.Number, b, e)
 			page.Elements = append(page.Elements, e.ID)
 			if isFurniture(b.Type) {
 				continue // furniture is physical only: no section, no reading flow
@@ -125,6 +132,15 @@ func (a *assembler) walk() {
 			a.reading = append(a.reading, e)
 		}
 		a.out.Pages = append(a.out.Pages, page)
+	}
+
+	// Emit the physical column/region elements and list them on their pages.
+	for _, id := range a.regionOrder {
+		a.out.Elements = append(a.out.Elements, a.regions[id])
+		a.elemSet[id] = true
+	}
+	for _, p := range a.out.Pages {
+		p.Regions = a.pageRegions[p.Number]
 	}
 
 	// prev/next over the reading flow.
@@ -136,6 +152,26 @@ func (a *assembler) walk() {
 			e.NextID = a.reading[i+1].ID
 		}
 	}
+}
+
+// regionOf tags an element with the physical column it came from and grows that
+// region element, creating it (and registering it on the page) on first use.
+func (a *assembler) regionOf(page int, b *ir.Block, elem *Element) {
+	idx, ok := b.Metadata["region"].(int)
+	if !ok {
+		return
+	}
+	id := "reg-" + pageID(page) + "-" + strconv.Itoa(idx)
+	r := a.regions[id]
+	if r == nil {
+		r = &Element{ID: id, Type: "region", Page: page}
+		a.regions[id] = r
+		a.regionOrder = append(a.regionOrder, id)
+		a.pageRegions[page] = append(a.pageRegions[page], id)
+	}
+	elem.RegionID = id
+	r.Children = append(r.Children, elem.ID)
+	r.BBox = unionBBox(r.BBox, elem.BBox)
 }
 
 // elemFromBlock projects one IR block into a content element.
@@ -169,6 +205,10 @@ func (a *assembler) elemFromBlock(b *ir.Block, page int) *Element {
 		}
 		if b.ImageData != nil && b.ImageData.AltText != "" {
 			e.Caption = b.ImageData.AltText
+		}
+	case ir.Footnote:
+		if m, ok := b.Metadata["marker"].(string); ok {
+			e.Marker = m
 		}
 	}
 	return e
@@ -263,8 +303,16 @@ func (a *assembler) relationships() {
 			continue
 		}
 		for _, child := range e.Children {
-			a.out.Relationships = append(a.out.Relationships, Relationship{Source: e.ID, Target: child, Type: "contains"})
+			// Semantic containment, plus its inverse for convenient traversal.
+			a.out.Relationships = append(a.out.Relationships,
+				Relationship{Source: e.ID, Target: child, Type: "contains"},
+				Relationship{Source: child, Target: e.ID, Type: "part_of"})
 		}
+	}
+	// Reading-order adjacency as explicit edges (mirrors prev/next on elements).
+	for i := 1; i < len(a.reading); i++ {
+		a.out.Relationships = append(a.out.Relationships,
+			Relationship{Source: a.reading[i].ID, Target: a.reading[i-1].ID, Type: "follows"})
 	}
 	for _, ed := range a.doc.Edges {
 		if !a.elemSet[ed.From] || !a.elemSet[ed.To] {
@@ -374,6 +422,8 @@ func elemType(t ir.BlockType) string {
 		return "caption"
 	case ir.PageNumber:
 		return "page_number"
+	case ir.Footnote:
+		return "footnote"
 	default:
 		return "unknown"
 	}

@@ -204,16 +204,28 @@ func (e *Engine) analyzePage(p *primitive.Page, lines []*line, bodySize float64,
 	for _, ln := range bodyLines {
 		bodyFrags = append(bodyFrags, ln.frags...)
 	}
-	for _, col := range segmentRegions(bodyFrags, p.Width) {
+	regions := segmentRegions(bodyFrags, p.Width)
+	for ri, col := range regions {
 		colLines := buildLines(col)
 		tables, rest := extractTables(colLines, p.VRules)
 		blocks := groupBlocks(rest, vocab)
 		blocks = classifyBlocks(blocks, bodySize, tiers)
 		blocks = groupLists(blocks)
 		blocks = mergeByY(blocks, tables)
+		// Record the physical column each block came from, but only when the
+		// page actually splits into multiple regions (a real multi-column page).
+		if len(regions) > 1 {
+			for _, b := range blocks {
+				setRegion(b, ri)
+			}
+		}
 		body = append(body, blocks...)
 	}
 	body = insertImages(body, p.Images)
+	// Semantic refinements over the assembled body: associate figure/table
+	// captions and detect footnotes. Both only retype existing blocks.
+	detectCaptions(body)
+	detectFootnotes(body, p.Height, bodySize)
 
 	out := make([]*ir.Block, 0, len(headers)+len(body)+len(footers))
 	out = append(out, headers...)
@@ -223,6 +235,15 @@ func (e *Engine) analyzePage(p *primitive.Page, lines []*line, bodySize float64,
 		stripInternalMetadata(b)
 	}
 	return out
+}
+
+// setRegion tags a block with the 0-based index of the physical column
+// (region) it belongs to, so the canonical layer can surface columns.
+func setRegion(b *ir.Block, region int) {
+	if b.Metadata == nil {
+		b.Metadata = map[string]any{}
+	}
+	b.Metadata["region"] = region
 }
 
 // stripInternalMetadata removes working keys the pipeline stashed on blocks

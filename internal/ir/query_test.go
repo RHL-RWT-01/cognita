@@ -14,8 +14,9 @@ func sampleDoc() *Document {
 			}},
 			{Number: 2, Blocks: []*Block{
 				{ID: "p2-b0", Type: Paragraph, Text: "See Figure 1 for details.", Confidence: 1},
-				{ID: "p2-b1", Type: Image, Confidence: 1},
-				{ID: "p2-b2", Type: Caption, Text: "Figure 1: revenue chart", Confidence: 1},
+				// Image and its caption sit in the same column, caption just below.
+				{ID: "p2-b1", Type: Image, Confidence: 1, BBox: &BBox{X: 72, Y: 100, W: 300, H: 200}},
+				{ID: "p2-b2", Type: Caption, Text: "Figure 1: revenue chart", Confidence: 1, BBox: &BBox{X: 72, Y: 306, W: 300, H: 14}},
 			}},
 		},
 	}
@@ -50,7 +51,8 @@ func TestQueryByPageAndConfidenceAndBBox(t *testing.T) {
 	if m := d.Query(Selector{MaxConfidence: 0.6}); len(m) != 1 || m[0].BlockID != "p1-b3" {
 		t.Fatalf("confidence filter: %+v", m)
 	}
-	if m := d.Query(Selector{HasBBox: true}); len(m) != 1 || m[0].BlockID != "p1-b1" {
+	// p1-b1 plus the figure and its caption on page 2 carry bounding boxes.
+	if m := d.Query(Selector{HasBBox: true}); len(m) != 3 {
 		t.Fatalf("has_bbox filter: %+v", m)
 	}
 }

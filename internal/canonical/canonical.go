@@ -48,6 +48,9 @@ type Page struct {
 	Height   float64  `json:"height,omitempty"`
 	Unit     string   `json:"unit,omitempty"`
 	Elements []string `json:"elements"`
+	// Regions are the ids of the physical column/region elements detected on
+	// the page (present only for multi-column pages).
+	Regions []string `json:"regions,omitempty"`
 }
 
 // Source ties an element back to the exact IR blocks it was projected from, so
@@ -70,8 +73,11 @@ type Element struct {
 
 	ParentID  string `json:"parent_id,omitempty"`
 	SectionID string `json:"section_id,omitempty"`
-	PrevID    string `json:"prev_id,omitempty"`
-	NextID    string `json:"next_id,omitempty"`
+	// RegionID is the physical column/region the element sits in, when the page
+	// is multi-column. Physical grouping, kept separate from SectionID.
+	RegionID string `json:"region_id,omitempty"`
+	PrevID   string `json:"prev_id,omitempty"`
+	NextID   string `json:"next_id,omitempty"`
 
 	// Level is the heading/section level (1-based) or list nesting depth.
 	Level int `json:"level,omitempty"`

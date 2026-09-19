@@ -186,6 +186,7 @@ const (
 	Footer     BlockType = "footer"
 	Caption    BlockType = "caption"
 	PageNumber BlockType = "page_number"
+	Footnote   BlockType = "footnote"
 )
 
 // BBox is an axis-aligned bounding box. The origin is the top-left corner

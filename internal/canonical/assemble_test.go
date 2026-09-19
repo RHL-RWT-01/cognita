@@ -157,3 +157,73 @@ func TestAssembleDeterministic(t *testing.T) {
 		t.Error("assembly is not deterministic across runs")
 	}
 }
+
+func TestAssembleRegions(t *testing.T) {
+	doc := &ir.Document{
+		ID: "d", SourceFormat: "pdf",
+		Pages: []*ir.Page{{Number: 1, Width: 612, Height: 792, Blocks: []*ir.Block{
+			{Type: ir.Paragraph, Text: "Left column text.", BBox: bbox(50, 100, 200, 40), Metadata: map[string]any{"region": 0}},
+			{Type: ir.Paragraph, Text: "Right column text.", BBox: bbox(320, 100, 200, 40), Metadata: map[string]any{"region": 1}},
+		}}},
+	}
+	doc.AssignIDs()
+	doc.Analyze()
+	c := Assemble(doc)
+
+	var regions []*Element
+	for _, e := range c.Elements {
+		if e.Type == "region" {
+			regions = append(regions, e)
+		}
+	}
+	if len(regions) != 2 {
+		t.Fatalf("got %d region elements, want 2", len(regions))
+	}
+	if len(c.Pages[0].Regions) != 2 {
+		t.Errorf("page.regions = %v, want 2", c.Pages[0].Regions)
+	}
+	// Every paragraph carries a region_id pointing at a real region element.
+	for _, e := range c.Elements {
+		if e.Type == "paragraph" && e.RegionID == "" {
+			t.Errorf("paragraph %s has no region_id", e.ID)
+		}
+	}
+}
+
+func TestAssembleFootnote(t *testing.T) {
+	doc := &ir.Document{
+		ID: "d", SourceFormat: "pdf",
+		Pages: []*ir.Page{{Number: 1, Blocks: []*ir.Block{
+			{Type: ir.Footnote, Text: "1 A footnote.", BBox: bbox(72, 740, 400, 10), Metadata: map[string]any{"marker": "1"}},
+		}}},
+	}
+	doc.AssignIDs()
+	doc.Analyze()
+	c := Assemble(doc)
+	fn := findByType(c, "footnote")
+	if fn == nil {
+		t.Fatal("no footnote element")
+	}
+	if fn.Marker != "1" {
+		t.Errorf("footnote marker = %q, want 1", fn.Marker)
+	}
+}
+
+func TestAssembleFollowsAndPartOf(t *testing.T) {
+	c := Assemble(sampleDoc())
+	var follows, partOf int
+	for _, r := range c.Relationships {
+		switch r.Type {
+		case "follows":
+			follows++
+		case "part_of":
+			partOf++
+		}
+	}
+	if follows == 0 {
+		t.Error("no follows relationships")
+	}
+	if partOf == 0 {
+		t.Error("no part_of relationships")
+	}
+}
