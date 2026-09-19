@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"cognita/internal/apikey"
+	"cognita/internal/canonical"
+	"cognita/internal/chunk"
 	"cognita/internal/detector"
 	"cognita/internal/document"
 	"cognita/internal/ir"
@@ -170,10 +172,20 @@ func (s *Server) recordParseFor(key, userID string, doc *ir.Document, filename, 
 
 // parseResponse is the body of POST /v1/parse.
 type parseResponse struct {
-	Document *ir.Document `json:"document,omitempty"`
-	Markdown string       `json:"markdown,omitempty"`
-	Text     string       `json:"text,omitempty"`
-	Metadata *ir.Metadata `json:"metadata,omitempty"`
+	// SchemaVersion is the canonical output schema version.
+	SchemaVersion string       `json:"schema_version,omitempty"`
+	Document      *ir.Document `json:"document,omitempty"`
+	Metadata      *ir.Metadata `json:"metadata,omitempty"`
+	// Elements/Relationships/Assets are the canonical projection: a flat,
+	// typed, grounded element model (sections, tables, figures, ...), explicit
+	// relationships, and deduplicated binary assets. Derived from Document.
+	Elements      []*canonical.Element     `json:"elements,omitempty"`
+	Relationships []canonical.Relationship `json:"relationships,omitempty"`
+	Assets        []*canonical.Asset       `json:"assets,omitempty"`
+	// Chunks are the retrieval projection, derived from the same canonical IR.
+	Chunks   []chunk.Chunk `json:"chunks,omitempty"`
+	Markdown string        `json:"markdown,omitempty"`
+	Text     string        `json:"text,omitempty"`
 	// PageImages holds one actual raster per page: the original scan for
 	// scanned/image sources, a rendered preview for born-digital pages.
 	PageImages []pageImage `json:"page_images,omitempty"`
@@ -323,6 +335,25 @@ func (s *Server) buildParseResponse(doc *ir.Document, include map[string]bool, s
 	if include["metadata"] {
 		resp.Metadata = &doc.Metadata
 	}
+	// Canonical projection (elements/relationships/assets) and the chunk
+	// projection both derive from a single assembly of the document.
+	if include["canonical"] || include["chunks"] {
+		cdoc := canonical.Assemble(doc)
+		if include["canonical"] {
+			resp.SchemaVersion = cdoc.SchemaVersion
+			resp.Elements = cdoc.Elements
+			resp.Relationships = cdoc.Relationships
+			resp.Assets = cdoc.Assets
+			if stripImageData {
+				for _, a := range resp.Assets {
+					a.Data = nil
+				}
+			}
+		}
+		if include["chunks"] {
+			resp.Chunks = chunk.SplitCanonical(cdoc, chunk.Options{})
+		}
+	}
 	if include["markdown"] {
 		var buf bytes.Buffer
 		if err := s.exporters["markdown"].Export(doc, &buf); err != nil {
@@ -442,6 +473,7 @@ func includeSet(v string) map[string]bool {
 		return map[string]bool{
 			"document": true, "markdown": true, "text": true,
 			"metadata": true, "page_images": true,
+			"canonical": true, "chunks": true,
 		}
 	}
 	out := map[string]bool{}

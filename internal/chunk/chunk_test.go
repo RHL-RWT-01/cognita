@@ -91,8 +91,14 @@ func TestTableAndListText(t *testing.T) {
 	if len(chunks) != 1 {
 		t.Fatalf("chunks: %+v", chunks)
 	}
-	if !strings.Contains(chunks[0].Text, "- first") || !strings.Contains(chunks[0].Text, "k\tv") {
-		t.Errorf("content:\n%s", chunks[0].Text)
+	// Lists render as bullets; the table is linearized (not tab-flattened) and
+	// flagged, with both cell values present.
+	txt := chunks[0].Text
+	if !strings.Contains(txt, "- first") || !strings.Contains(txt, "- second") {
+		t.Errorf("list not rendered as bullets:\n%s", txt)
+	}
+	if !strings.Contains(txt, "k") || !strings.Contains(txt, "v") || !chunks[0].HasTable {
+		t.Errorf("table content/flag missing:\n%s", txt)
 	}
 }
 
@@ -140,5 +146,27 @@ func TestDeterministicIDsAndPages(t *testing.T) {
 func TestEmptyDocument(t *testing.T) {
 	if chunks := Split(&ir.Document{}, Options{}); len(chunks) != 0 {
 		t.Errorf("empty doc produced chunks: %+v", chunks)
+	}
+}
+
+func TestChunkSectionGroundingFromCanonical(t *testing.T) {
+	d := doc(
+		&ir.Block{Type: ir.Heading, Level: 1, Text: "Energy"},
+		&ir.Block{Type: ir.Paragraph, Text: "Body paragraph here."},
+	)
+	chunks := Split(d, Options{})
+	if len(chunks) != 1 {
+		t.Fatalf("chunks: %+v", chunks)
+	}
+	c := chunks[0]
+	// Breadcrumb comes from the real section hierarchy, not a text scan.
+	if len(c.HeadingPath) != 1 || c.HeadingPath[0] != "Energy" || c.Section != "Energy" {
+		t.Errorf("heading path = %v, section = %q", c.HeadingPath, c.Section)
+	}
+	if c.SectionID == "" {
+		t.Error("chunk missing section_id grounding")
+	}
+	if len(c.ElementIDs) == 0 || len(c.BlockIDs) == 0 {
+		t.Errorf("chunk missing element/block ids: elems=%v blocks=%v", c.ElementIDs, c.BlockIDs)
 	}
 }

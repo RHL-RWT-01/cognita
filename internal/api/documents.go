@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"cognita/internal/canonical"
 	"cognita/internal/chunk"
 	"cognita/internal/ir"
 	"cognita/internal/ocr"
@@ -180,15 +181,41 @@ func (s *Server) docOwner(r *http.Request) string {
 	return ""
 }
 
+// documentResponse augments the stored IR document with its canonical
+// projection (schema version + flat elements, relationships, assets), so a GET
+// returns the canonical shape without dropping the block-level fields existing
+// consumers rely on. Chunks stay on the dedicated /chunks endpoint.
+type documentResponse struct {
+	SchemaVersion string `json:"schema_version,omitempty"`
+	*ir.Document
+	Elements      []*canonical.Element     `json:"elements,omitempty"`
+	Relationships []canonical.Relationship `json:"relationships,omitempty"`
+	Assets        []*canonical.Asset       `json:"assets,omitempty"`
+}
+
 func (s *Server) handleGetDocument(w http.ResponseWriter, r *http.Request) {
 	doc, ok := s.storedDoc(w, r)
 	if !ok {
 		return
 	}
-	if r.URL.Query().Get("image_data") == "omit" {
+	strip := r.URL.Query().Get("image_data") == "omit"
+	if strip {
 		doc = doc.StripImageData() // copy - the stored document is untouched
 	}
-	writeJSON(w, http.StatusOK, doc)
+	cdoc := canonical.Assemble(doc)
+	resp := documentResponse{
+		SchemaVersion: cdoc.SchemaVersion,
+		Document:      doc,
+		Elements:      cdoc.Elements,
+		Relationships: cdoc.Relationships,
+		Assets:        cdoc.Assets,
+	}
+	if strip {
+		for _, a := range resp.Assets {
+			a.Data = nil
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleDeleteDocument(w http.ResponseWriter, r *http.Request) {

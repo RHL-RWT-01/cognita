@@ -88,6 +88,12 @@ func classifyBlocks(blocks []*ir.Block, bodySize float64, tiers []float64) []*ir
 		words := len(strings.Fields(b.Text))
 		lines, _ := b.Metadata["lines"].(int)
 		trimmed := strings.TrimSpace(b.Text)
+		// Data-like text (bare numbers, percentages, or number-heavy table
+		// rows) must never be promoted to a heading, however it is styled —
+		// extracted content is not structure.
+		if looksLikeData(trimmed) {
+			continue
+		}
 		switch {
 		case bodySize > 0 && s > bodySize*1.15 && lines <= 3 && words <= 30:
 			b.Type = ir.Heading
@@ -121,6 +127,40 @@ func headingLevel(size float64, tiers []float64) int {
 		return 6
 	}
 	return len(tiers) + 1
+}
+
+// numericTokenRe matches a token that is a bare number, percentage, or
+// currency amount (e.g. "7,540,309", "0.2", "21%", "-4.5", "$1.2").
+var numericTokenRe = regexp.MustCompile(`^[\$€£]?[-+]?[\d][\d.,]*%?$`)
+
+// looksLikeData reports whether a line reads as extracted data rather than a
+// heading: it has no alphabetic word at all (e.g. "21%", "0.2 2.4 8.4"), or it
+// carries three or more numeric tokens (a table row of values). Real headings
+// occasionally include a number ("2024 Results", "Table 3") but are neither
+// number-only nor number-dominated.
+func looksLikeData(s string) bool {
+	toks := strings.Fields(s)
+	if len(toks) == 0 {
+		return false
+	}
+	numeric := 0
+	hasWord := false
+	for _, t := range toks {
+		if numericTokenRe.MatchString(t) {
+			numeric++
+			continue
+		}
+		for _, r := range t {
+			if unicode.IsLetter(r) {
+				hasWord = true
+				break
+			}
+		}
+	}
+	if !hasWord {
+		return true
+	}
+	return numeric >= 3
 }
 
 // isAllCapsText reports whether the text contains letters and none of them
