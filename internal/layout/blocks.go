@@ -53,6 +53,12 @@ func gutterSplit(frags []primitive.Fragment, pageW float64) ([]primitive.Fragmen
 	if len(frags) < 12 || pageW <= 0 {
 		return nil, nil, false
 	}
+	// A region whose lines hold three or more aligned cells is a wide table,
+	// not a multi-column prose layout (real prose columns never produce 3+
+	// cells per line). Never cut it into "columns" — extractTables handles it.
+	if tableLikeRegion(frags, pageW) {
+		return nil, nil, false
+	}
 	minX, maxX := frags[0].X, frags[0].X+frags[0].Width
 	for _, f := range frags[1:] {
 		minX = math.Min(minX, f.X)
@@ -106,6 +112,47 @@ func gutterSplit(frags []primitive.Fragment, pageW float64) ([]primitive.Fragmen
 		return nil, nil, false
 	}
 	return left, right, true
+}
+
+// tableLikeRegion reports whether a region reads as a multi-column table:
+// at least half its lines split into three or more cells at wide gaps. Such a
+// region must never be treated as a page-column split, since prose columns
+// yield at most two runs per (baseline-merged) line.
+func tableLikeRegion(frags []primitive.Fragment, pageW float64) bool {
+	lines := buildLines(frags)
+	if len(lines) < 4 {
+		return false
+	}
+	multi := 0
+	for _, ln := range lines {
+		if cellCount(ln, pageW) >= 3 {
+			multi++
+		}
+	}
+	return float64(multi) >= 0.5*float64(len(lines))
+}
+
+// cellCount counts the runs a line splits into at wide horizontal gaps (a
+// proxy for table columns on that row).
+func cellCount(ln *line, pageW float64) int {
+	if len(ln.frags) == 0 {
+		return 0
+	}
+	frags := make([]primitive.Fragment, len(ln.frags))
+	copy(frags, ln.frags)
+	sort.Slice(frags, func(i, j int) bool { return frags[i].X < frags[j].X })
+	gap := math.Max(2*ln.fontSize, 0.03*pageW)
+	cells := 1
+	prevEnd := frags[0].X + frags[0].Width
+	for _, f := range frags[1:] {
+		if f.X-prevEnd > gap {
+			cells++
+		}
+		if e := f.X + f.Width; e > prevEnd {
+			prevEnd = e
+		}
+	}
+	return cells
 }
 
 var leaderDotsRe = regexp.MustCompile(`(\.\s*){3,}\s*$`)
