@@ -275,13 +275,17 @@ func wrapFrags(frags []primitive.Fragment) [][]primitive.Fragment {
 // textBlock is an intermediate grouping of lines before classification.
 type textBlock struct {
 	lines []*line
+	// vocab is the document's hyphenated-compound set, used to decide whether a
+	// break hyphen at a line wrap is a real compound (kept) or a syllable split
+	// (dropped). May be nil.
+	vocab map[string]bool
 }
 
 // groupBlocks merges consecutive lines into blocks and converts them to IR
 // paragraphs (classification refines the type later). A new block starts on
 // a large vertical gap, a material font-size change, or a marker-shaped
 // line start (so list items don't merge into one paragraph).
-func groupBlocks(lines []*line) []*ir.Block {
+func groupBlocks(lines []*line, vocab map[string]bool) []*ir.Block {
 	if len(lines) == 0 {
 		return nil
 	}
@@ -322,7 +326,7 @@ func groupBlocks(lines []*line) []*ir.Block {
 	}
 
 	var groups []*textBlock
-	cur := &textBlock{lines: []*line{lines[0]}}
+	cur := &textBlock{lines: []*line{lines[0]}, vocab: vocab}
 	curLeft := lines[0].x
 	for _, ln := range lines[1:] {
 		prev := cur.lines[len(cur.lines)-1]
@@ -334,10 +338,10 @@ func groupBlocks(lines []*line) []*ir.Block {
 		// vertical spacing (the common academic convention).
 		indent := ln.x - curLeft
 		indentBreak := ln.fontSize > 0 && indent > 0.6*ln.fontSize && indent < 3.5*ln.fontSize &&
-			len(cur.lines) > 0 && !strings.HasSuffix(prev.text, "-")
+			len(cur.lines) > 0 && !endsWithBreakHyphen(prev.text)
 		if gap > 0.8*lineH || sizeJump || titleBreak || indentBreak || listMarker(ln.text) != "" || listMarker(prev.text) != "" && listMarker(ln.text) == "" && gap > 0.3*lineH {
 			groups = append(groups, cur)
-			cur = &textBlock{}
+			cur = &textBlock{vocab: vocab}
 			curLeft = ln.x
 		}
 		curLeft = minf(curLeft, ln.x)
@@ -381,13 +385,17 @@ func (g *textBlock) toBlock() *ir.Block {
 	for i, ln := range g.lines {
 		if i > 0 {
 			prevText := sb.String()
-			if !mono && strings.HasSuffix(prevText, "-") && startsLower(ln.text) {
-				// Hyphenated wrap: join without the hyphen.
-				trimmed := strings.TrimSuffix(prevText, "-")
-				sb.Reset()
-				sb.WriteString(trimmed)
-				if n := len(spans); n > 0 {
-					spans[n-1].Text = strings.TrimSuffix(spans[n-1].Text, "-")
+			if !mono && endsWithBreakHyphen(prevText) && startsLower(ln.text) {
+				// Word split across a line wrap. Drop the hyphen for a syllable
+				// break; keep it for a real compound attested elsewhere. Either
+				// way the two halves join with no intervening space.
+				if dropBreakHyphen(prevText, ln.text, g.vocab) {
+					trimmed := trimTrailingHyphen(prevText)
+					sb.Reset()
+					sb.WriteString(trimmed)
+					if n := len(spans); n > 0 {
+						spans[n-1].Text = trimTrailingHyphen(spans[n-1].Text)
+					}
 				}
 			} else if mono {
 				appendJoin("\n")

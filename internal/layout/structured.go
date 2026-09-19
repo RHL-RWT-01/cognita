@@ -94,6 +94,7 @@ type structBuilder struct {
 	out      [][]*ir.Block // struct blocks per page, in reading order
 	bodySize float64
 	tiers    []float64
+	vocab    map[string]bool // hyphenated-compound set for dehyphenation
 }
 
 func newStructBuilder(pd *primitive.Document) *structBuilder {
@@ -128,6 +129,7 @@ func newStructBuilder(pd *primitive.Document) *structBuilder {
 	}
 	sb.bodySize = documentBodySize(pageLines)
 	sb.tiers = headingTiers(pageLines, sb.bodySize)
+	sb.vocab = buildHyphenVocab(pd)
 	return sb
 }
 
@@ -192,7 +194,7 @@ func (sb *structBuilder) emitText(n *primitive.StructNode, typ ir.BlockType, lev
 	acc := map[int][]primitive.Fragment{}
 	sb.collect(n, acc)
 	for _, pg := range sortedKeysInt(acc) {
-		b := paraFromFrags(acc[pg])
+		b := paraFromFrags(acc[pg], sb.vocab)
 		if b == nil {
 			continue
 		}
@@ -291,7 +293,7 @@ func (sb *structBuilder) buildListItem(n *primitive.StructNode, depth int) (*ir.
 
 	var item *ir.Block
 	for _, pg := range sortedKeysInt(acc) {
-		b := paraFromFrags(acc[pg])
+		b := paraFromFrags(acc[pg], sb.vocab)
 		if b == nil {
 			continue
 		}
@@ -450,7 +452,7 @@ func (sb *structBuilder) buildRow(tr *primitive.StructNode) (*ir.TableRow, bool,
 			if page == 0 {
 				page = pg
 			}
-			if b := paraFromFrags(acc[pg]); b != nil {
+			if b := paraFromFrags(acc[pg], sb.vocab); b != nil {
 				tagBlock(b)
 				cell.Blocks = append(cell.Blocks, b)
 			}
@@ -495,7 +497,7 @@ func (sb *structBuilder) buildFigure(n *primitive.StructNode) {
 	acc := map[int][]primitive.Fragment{}
 	sb.collect(n, acc)
 	for _, pg := range sortedKeysInt(acc) {
-		if b := paraFromFrags(acc[pg]); b != nil {
+		if b := paraFromFrags(acc[pg], sb.vocab); b != nil {
 			b.Type = ir.Paragraph
 			if alt != "" {
 				b.Metadata = setMeta(b.Metadata, "alt", alt)
@@ -527,7 +529,7 @@ func (sb *structBuilder) assemble(doc *ir.Document) {
 			}
 		}
 		if len(leftover) > 0 {
-			lb := groupBlocks(buildLines(leftover))
+			lb := groupBlocks(buildLines(leftover), sb.vocab)
 			lb = classifyBlocks(lb, sb.bodySize, sb.tiers)
 			lb = groupLists(lb)
 			markSource(lb, "inferred")
@@ -582,12 +584,12 @@ func furnitureFromLine(ln *line, t ir.BlockType) *ir.Block {
 
 // paraFromFrags renders a set of fragments into a single paragraph-shaped
 // block, reusing the line/paragraph assembly (dehyphenation, styled spans).
-func paraFromFrags(frags []primitive.Fragment) *ir.Block {
+func paraFromFrags(frags []primitive.Fragment, vocab map[string]bool) *ir.Block {
 	lines := buildLines(frags)
 	if len(lines) == 0 {
 		return nil
 	}
-	return (&textBlock{lines: lines}).toBlock()
+	return (&textBlock{lines: lines, vocab: vocab}).toBlock()
 }
 
 func imageBlock(im primitive.Image, alt string) *ir.Block {

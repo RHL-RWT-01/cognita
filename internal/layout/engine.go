@@ -94,9 +94,10 @@ func (e *Engine) analyzeHeuristic(doc *ir.Document, pd *primitive.Document) {
 	bodySize := documentBodySize(pageLines)
 	tiers := headingTiers(pageLines, bodySize)
 	furniture := detectFurniture(pd.Pages, pageLines, bodySize)
+	vocab := buildHyphenVocab(pd)
 
 	for i, p := range pd.Pages {
-		blocks := e.analyzePage(p, pageLines[i], bodySize, tiers, furniture)
+		blocks := e.analyzePage(p, pageLines[i], bodySize, tiers, furniture, vocab)
 		markSource(blocks, "inferred")
 		doc.Pages[i].Blocks = blocks
 	}
@@ -172,7 +173,7 @@ func textRuns(frags []primitive.Fragment) []*ir.TextRun {
 }
 
 // analyzePage produces the ordered blocks of one page.
-func (e *Engine) analyzePage(p *primitive.Page, lines []*line, bodySize float64, tiers []float64, furniture *furnitureIndex) []*ir.Block {
+func (e *Engine) analyzePage(p *primitive.Page, lines []*line, bodySize float64, tiers []float64, furniture *furnitureIndex, vocab map[string]bool) []*ir.Block {
 	var headers, footers, body []*ir.Block
 
 	// Peel off page furniture before structural grouping.
@@ -206,7 +207,7 @@ func (e *Engine) analyzePage(p *primitive.Page, lines []*line, bodySize float64,
 	for _, col := range segmentRegions(bodyFrags, p.Width) {
 		colLines := buildLines(col)
 		tables, rest := extractTables(colLines, p.VRules)
-		blocks := groupBlocks(rest)
+		blocks := groupBlocks(rest, vocab)
 		blocks = classifyBlocks(blocks, bodySize, tiers)
 		blocks = groupLists(blocks)
 		blocks = mergeByY(blocks, tables)
