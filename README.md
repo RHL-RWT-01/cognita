@@ -11,54 +11,12 @@ structured, AI-native JSON — with built-in OCR, an actual image per page, and
 retrieval-ready RAG chunks.
 
 ![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)
-![ParseBench](https://img.shields.io/badge/ParseBench-%231%20pure--code%20local%20parser-success)
 ![Engine](https://img.shields.io/badge/engine-zero%20deps-brightgreen)
 ![API](https://img.shields.io/badge/API-REST%20%2F%20JSON-blue)
 ![OCR](https://img.shields.io/badge/OCR-built--in-orange)
 ![Deterministic](https://img.shields.io/badge/output-deterministic-purple)
 
 </div>
-
----
-
-## Benchmarks
-
-Measured on [**ParseBench**](https://github.com/run-llama/ParseBench) ([parsebench.ai](https://parsebench.ai)) — the document-parsing benchmark for AI agents: **~2,078 human-verified pages** from real enterprise documents (insurance, finance, government), scored across five capability dimensions by fully **deterministic, rule-based evaluation** — no LLM judge, no subjectivity. *Benchmark run: July 5, 2026.*
-
-> ### 🏆 Cognita is the strongest pure-code, fully-local, zero-ML document parser on ParseBench
-> No models. No GPUs. No cloud calls. Byte-identical output on every run.
-
-| Parser | Overall | Tables | Charts | Content Faith. | Sem. Formatting | Visual Ground. |
-|---|---:|---:|---:|---:|---:|---:|
-| **Cognita** | 🥇 **38.8** | 35.1 | 🥇 **8.6** | 🥇 **69.7** | 🥇 **50.0** | 🥇 **30.5** |
-| PyMuPDF4LLM | 30.9 | 🥇 **36.7** | 1.6 | 60.9 | 44.6 | 10.7 |
-| MarkItDown | 18.6 | 15.8 | 2.0 | 64.5 | 0.9 | 9.9 |
-| PyMuPDF (text) | 16.0 | 0.0 | 0.0 | 68.3 | 1.0 | 10.9 |
-| pypdf | 14.9 | 0.0 | 0.0 | 62.5 | 0.9 | 10.9 |
-
-<details>
-<summary><b>How does that compare to ML-model and cloud-API systems?</b></summary>
-<br>
-
-Heavier classes for perspective — these ship neural layout models or run in the cloud:
-
-| Parser | Class | Overall | Tables | Charts | Content | Formatting | Grounding |
-|---|---|---:|---:|---:|---:|---:|---:|
-| Azure Document Intelligence | cloud API | 59.6 | 86.0 | 1.6 | 84.9 | 51.9 | 73.8 |
-| Docling-models | local + ML models | 50.7 | 66.4 | 52.8 | 66.9 | 1.0 | 66.1 |
-| AWS Textract | cloud API | 47.9 | 84.6 | 6.0 | 74.8 | 3.7 | 70.4 |
-
-Where Cognita punches above its weight class:
-
-- **Semantic formatting 50.0** — beats Docling's ML pipeline (1.0) and AWS Textract (3.7); within two points of Azure (51.9). Bold, italics, super/subscripts, underline, strikethrough and title hierarchy survive parsing because the engine tracks per-span styling and page decoration graphics.
-- **Charts 8.6** — ahead of both classic cloud IDP APIs (Azure 1.6, Textract 6.0).
-- **Content faithfulness 69.7** — above Docling (66.9), with zero model in the loop.
-
-</details>
-
-<sub>Methodology: official ParseBench harness, full dataset (all five dimensions, 2,553 test documents, 100% parse success), Cognita's optional local Tesseract OCR enabled for scanned pages. Comparison rows from the <a href="https://github.com/run-llama/ParseBench/blob/main/leaderboard.csv">official ParseBench leaderboard</a> as of July 5, 2026. Cognita's scores are self-reported from that harness — reproducing coming soon with <code>parse-bench run cognita</code>.</sub>
-
----
 
 Cognita is not a text extractor and not an LLM wrapper. It works like a compiler: every format is lowered into one common **Intermediate Representation (IR)** — headings, paragraphs, tables, lists, images, reading order, bounding boxes, confidence scores — and every output (Markdown, HTML, plain text, chunks, page images) is rendered from that IR. Send a file, get structure.
 
